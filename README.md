@@ -25,6 +25,7 @@ as switchable universes.
 | --- | --- |
 | Sticky header | **ALTAIR** wordmark drawn as a square-pixel LED matrix, **Dashboard / Screener** view tabs (`#dashboard` / `#screener`, deep-linkable, phone tabs on their own row), session date and light/dark edition toggle (saved per device; follows the system edition until you choose) |
 | Hero | Headline verdict and regime pill (Bullish Breadth · Mixed Breadth · Bearish Breadth · Narrow Rally · Fragile Rebound), **Breadth Compass** with 0–100 participation arcs and regime bands, the calligraphic signature, and a compact benchmark tape with NIFTY 50, NIFTY 500, stock count and session date — kept above the fold on phones |
+| NIFTY 50 daily chart (top of page) | Full-width card directly under the hero, before Today’s tape: the official NIFTY 50 close for the **last 30 stored trading sessions** as a cobalt area chart with evenly spaced date ticks. Headline close, day change in points and percent, 30-session change versus the close before the window, and the window’s highest and lowest closes with dates. Hover, tap or drag for a per-session tooltip (date, close, day change) and open **View daily closes as a table** for all 30 readings, newest first. Sessions without an official index close are skipped (never filled); short or empty history degrades to honest dashes and notes |
 | Today’s tape | Asymmetric instrument grid: **Advance vs Decline** (counts, shares, split bar, A/D ratio, net advances, unchanged) · **% above 50-DMA** (delta, numerator/denominator, 20/80 advisory gauge) · **% above 200-DMA** (delta, 3-zone gauge, long-term regime label) · **52-week highs vs lows** (net H−L and a 10-session diverging sparkline) |
 | Market internals | One **1M / 3M / 6M / 1Y** timeframe control (≈22 / 66 / 126 / 252 stored sessions, default 6M) drives four charts: **Participation trend** (50-DMA and 200-DMA shares with 20/80 bands), **Daily A/D pressure** (net advances bars), **Cumulative A/D line** (zero-based running total) and **52-week highs vs lows** (mirrored bars + net line). Every chart has a custom tooltip (with NIFTY 50 close where relevant), a data-derived takeaway, a text alternative and an expandable data table |
 | Sector strength | Auto-generated factual callouts, then the tracked NSE sectoral indices in three forms: **Sector Map** on tablet/desktop (x = % above 50-DMA, y = 3M return, bubble size = stock count, colour = 1D direction, guides at 50% and 0%, collision-free labels), **Sector Pulse** on phones (ranked horizontal 3M bars with 1D diamond markers and two participation meters), and a **league table** (default 3M return descending; sortable by every column; compact ranked rows on phones/tablets, full `aria-sort` table on desktop). Selecting any sector opens an accessible detail sheet |
@@ -41,8 +42,10 @@ as switchable universes.
   sector rows, sector detail as a bottom sheet; on the Screener, masthead facts,
   window tabs, takeaway, search/filter and the first ranked gainers all within
   the first scroll.
-- **Tablet and desktop:** instrument grid, four-panel chart bento, Sector Map
-  and the full sortable league table; sector detail as a right-side panel.
+- **Tablet and desktop:** the NIFTY 50 daily card (headline column beside the
+  chart from 1024 px, stacked below), instrument grid, four-panel chart bento,
+  Sector Map and the full sortable league table; sector detail as a right-side
+  panel.
 - **No horizontal page scrolling** from 320 px upward, and layouts hold up with
   enlarged default type.
 - **Add to Home screen / install** works through the web app manifest and
@@ -75,7 +78,7 @@ comes from official files published by the National Stock Exchange of India:
 | File | Used for |
 | --- | --- |
 | **Bhavcopy (UDiFF)** — `BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` | Daily per-stock series, close, previous close, intraday high/low, turnover |
-| **Index closes** — `ind_close_all_DDMMYYYY.csv` | NIFTY 50 / NIFTY 500 benchmark closes, and each sector index’s official 1D and 3M change |
+| **Index closes** — `ind_close_all_DDMMYYYY.csv` | NIFTY 50 / NIFTY 500 benchmark closes, the NIFTY 50 daily chart (stored per session inside the 300-session history), and each sector index’s official 1D and 3M change |
 | **Index constituent lists** — `ind_<index>list.csv` | Current membership for the tracked sectoral indices |
 
 Derived metrics (advances/declines, 52-week highs/lows, moving-average breadth,
@@ -134,6 +137,12 @@ history.
   2,803-stock EQ universe has breadth aggregates only). Ties are ordered by
   symbol; ranks are computed across every stock with a reading for the selected
   window and do not change when a search or sector filter is applied.
+- **NIFTY 50 daily chart:** plots the last 30 stored sessions that carry an
+  official NIFTY 50 close (the `nifty` field on `universes.all.history`, which
+  keeps 300 sessions). The 30-session change compares the latest close with the
+  close on the session immediately before the 30-session window; if there is no
+  earlier stored close, the card shows `—` instead of inventing a baseline.
+  Missing index closes are skipped, never interpolated.
 - **History kept for charts:** the latest 300 sessions inside `data.json`; the
   full history stays in `data/market.db`.
 
@@ -164,7 +173,7 @@ history.
 │     ├─ lib/ format.js · tone.js · insights.js · hooks.js · screener.js
 │     └─ components/
 │        TopNav · LedWordmark · Hero · BreadthCompass · Calligraphy ·
-│        InstrumentGrid · SectionHeading · BreadthHistory · SectorStrength ·
+│        NiftyChart · InstrumentGrid · SectionHeading · BreadthHistory · SectorStrength ·
 │        SectorCallouts · SectorMap · SectorPulse · SectorTable · SectorDetail ·
 │        SectorBits · Screener · Education · Footer · States
 ├─ README.md · SETUP_GUIDE.md

@@ -137,6 +137,10 @@ That is all the configuration needed — no secrets or environment variables.
    - The hero shows the day’s verdict, the Breadth Compass, the calligraphic
      signature and both benchmarks. The benchmark tape sits directly under the
      verdict so NIFTY 50 and NIFTY 500 are visible without scrolling.
+   - Just under the hero, the **NIFTY 50 daily chart** shows the index’s last 30
+     trading sessions: latest close, day change, 30-session change and the
+     window’s high and low. Drag across the chart for any day’s close, or open
+     **View daily closes as a table** for all 30 values.
    - **Today’s tape** gives advances/declines, moving-average participation and
      52-week highs/lows. **Market internals** has four charts in a swipeable
      deck; choose **1M · 3M · 6M · 1Y** to change every chart at once, and open

@@ -4,6 +4,7 @@ import Education from './components/Education.jsx'
 import Footer from './components/Footer.jsx'
 import Hero from './components/Hero.jsx'
 import InstrumentGrid from './components/InstrumentGrid.jsx'
+import NiftyChart from './components/NiftyChart.jsx'
 import Screener from './components/Screener.jsx'
 import SectorStrength from './components/SectorStrength.jsx'
 import { ErrorState, LoadingState } from './components/States.jsx'
@@ -212,6 +213,7 @@ export default function App() {
             <Hero active={active} benchmark={data.benchmark} meta={data.meta} />
 
             <div className="shell pb-4 sm:pb-6">
+              <NiftyChart history={active.history} />
               <InstrumentGrid active={active} history={active.history} meta={data.meta} />
               <BreadthHistory history={active.history} />
               <SectorStrength

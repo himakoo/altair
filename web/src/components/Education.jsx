@@ -180,6 +180,41 @@ const ITEMS = [
     ),
   },
   {
+    id: 'nifty-chart',
+    icon: Activity,
+    title: 'NIFTY 50 daily chart',
+    summary: 'How to read the 30-session daily close chart at the top of the dashboard.',
+    body: (
+      <>
+        <p>
+          The card at the top of the dashboard plots the official <strong>NIFTY 50</strong>{' '}
+          closing level for the most recent <strong>30 stored trading sessions</strong> — roughly
+          six calendar weeks — with one point per session. It shows the index itself, not breadth.
+        </p>
+        <ul>
+          <li>
+            <strong>Headline and day change:</strong> the latest close and its move versus the
+            previous session, in points and percent.
+          </li>
+          <li>
+            <strong>30-session change:</strong> the latest close versus the close on the session
+            immediately before the 30-session window. <strong>High</strong> and <strong>Low</strong>{' '}
+            are the highest and lowest closes inside the window, with their dates.
+          </li>
+          <li>
+            Hover, tap or drag across the chart to read any session’s close and its one-day change.
+            Open <em>View daily closes as a table</em> for all 30 values, newest first.
+          </li>
+          <li>
+            Closes come from NSE’s daily index-close file. No intraday prices are shown, and a
+            session without an official NIFTY 50 close is skipped rather than estimated; if the
+            stored history is shorter than 30 sessions, the chart and labels shorten to match.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: 'charts',
     icon: Layers,
     title: 'Market internals: four views',
