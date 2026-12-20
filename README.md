@@ -10,7 +10,7 @@ participating?** and — on its **Screener** tab — **which stocks are leading 
 
 New to GitHub? Follow the click-by-click **[SETUP_GUIDE.md](SETUP_GUIDE.md)**.
 
-**Live URL once published:** `https://<your-github-username>.github.io/altair/`
+**Live:** <https://himakoo.github.io/altair/> · **Screener:** <https://himakoo.github.io/altair/#screener>
 (any repository or sub-path works — the build is fully relative).
 
 ---
