@@ -142,17 +142,27 @@ That is all the configuration needed — no secrets or environment variables.
      window’s high and low. Drag across the chart for any day’s close, or open
      **View daily closes as a table** for all 30 values.
    - **Today’s tape** gives advances/declines, moving-average participation and
-     52-week highs/lows. **Market internals** has four charts in a swipeable
-     deck; choose **1M · 3M · 6M · 1Y** to change every chart at once, and open
-     “View data as a table” under any chart for exact values.
+     52-week highs/lows, each with a 10-session sparkline. Choose the
+     **Comparison window** (**1D · 1W · 1M**, default **1W** = five trading
+     sessions ago) above the cards to change every delta badge at once.
+     **This week in breadth** below the cards lists the last six sessions and
+     flags moving-average breadth as Strengthening, Weakening or Stable
+     (a ±2.0 percentage-point band over five sessions).
+   - **Market internals** has four charts in a swipeable deck; choose
+     **1W · 1M · 3M · 6M · 1Y** (1W is six stored sessions) to change every
+     chart at once, and open “View data as a table” under any chart for exact
+     values.
    - **Sector strength** starts with two or three automatic readings, then
-     **Sector Pulse**: ranked horizontal 3-month bars with one-day diamonds and
-     two participation meters. The league table below can be re-sorted with
+     **Sector Pulse**: ranked horizontal 3-month bars with one-day diamonds,
+     1-day and 1-week returns, the one-week change in 50-DMA participation, two
+     participation meters and a small 50-DMA sparkline. The league table below
+     includes **1W Return** and **Δ % > 50-DMA (1W)** and can be re-sorted with
      **Sort by** and the direction button.
    - **Tap any sector** (Pulse row, league row, or a bubble on a tablet/desktop)
      to open its detail sheet: a summary strip and every stock in the sector
-     ranked by 3-month return, with a diverging bar, close, 1-day change and
-     status marks. Swipe the sheet down or press Close / Escape to dismiss.
+     ranked by 3-month return, with a diverging bar, close, 1-day change,
+     1-week return and status marks. Swipe the sheet down or press Close /
+     Escape to dismiss.
    - **Screener tab — top gainers:** choose **1 month · 3 months · 6 months** at
      the top. A short takeaway names the leader and how many stocks rose or
      fell; search by symbol or company, or filter by sector. The top 25 stocks
@@ -176,8 +186,12 @@ That is all the configuration needed — no secrets or environment variables.
   simply keeps the last available session — the site continues to show the
   latest trading day. The 9:15 pm run is the safety net for late files.
 - **No new data is ever typed in by hand** — everything is fetched from official
-  NSE files. That includes the 1-month, 3-month and 6-month stock returns used
-  by the Screener, which are recomputed on every update.
+  NSE files. That includes the 1-week, 1-month, 3-month and 6-month stock
+  returns, sector 1W returns and sector breadth history, which are recomputed on
+  every update. New fields such as `return1w`, `change1w`, `change1wSource`,
+  sector `history` and `meta.return1wBaseDate` are added to the generated
+  payload without changing existing values; the dashboard data file stays under
+  its 205 KB ceiling.
 - The first run commits the database file (`data/market.db`) and the dashboard
   data file (`web/public/data/data.json`) to your repository; you will see a
   commit named *“chore: update NSE market breadth data”*. Later runs only create
@@ -236,6 +250,9 @@ If you cannot install GitHub Desktop, you can use GitHub’s website instead:
 - **Free forever:** GitHub Actions minutes and GitHub Pages hosting are free for
   public repositories, and the data comes from NSE’s public archive files.
 - **Data volume:** the database is about 24 MB and grows roughly 50 KB per trading
-  day — far inside GitHub’s limits.
+  day — far inside GitHub’s limits. The generated dashboard payload
+  (`web/public/data/data.json`) is about 190–195 KB (hard ceiling 205 KB); the
+  1W, comparison-window and sector-history fields were added without changing
+  existing values, apart from `generatedAt` and the new `meta` note/base date.
 - **Not investment advice:** Altair is a personal educational dashboard. See the
   disclaimer at the bottom of the page and in `README.md`.

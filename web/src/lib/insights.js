@@ -68,6 +68,11 @@ export function sectorChangeTitle(kind, source) {
       ? 'Official sector index close was unavailable — showing the equal-weight average price change of the sector’s stocks.'
       : 'Official NSE sector index change for the session.'
   }
+  if (kind === '1w') {
+    return source === 'constituents'
+      ? 'Official sector index close was unavailable for the 1-week window — showing the equal-weight average 1-week return of the sector’s stocks.'
+      : 'Official NSE sector index close-to-close change over the last five trading sessions (one week).'
+  }
   return source === 'constituents'
     ? 'Official sector index close was unavailable for the 3-month window — showing the equal-weight average 3-month return of the sector’s stocks.'
     : 'Official NSE sector index close-to-close change over the last three months.'
@@ -77,6 +82,13 @@ export function stockReturnTitle(meta) {
   const baseDate = meta?.return3mBaseDate
   const asOf = meta?.asOf
   return `3-month price return: close on ${fmtDateShort(baseDate)} to close on ${fmtDateShort(asOf)} (split/bonus adjusted)`
+}
+
+export function stockReturn1wTitle(meta) {
+  const baseDate = meta?.return1wBaseDate
+  const asOf = meta?.asOf
+  if (!baseDate) return 'Not enough stored sessions for a one-week return'
+  return `1-week price return: close on ${fmtDateShort(baseDate)} to close on ${fmtDateShort(asOf)} (split/bonus adjusted)`
 }
 
 /* -------------------------------------------------------------------------- */
@@ -152,6 +164,180 @@ export function getSectorMapTakeaway(sectors) {
   const broadLeaders = valid.filter((s) => s.pct50 >= 50 && s.change3m >= 0).length
   const leader = [...valid].sort((a, b) => b.change3m - a.change3m)[0]
   return `${fmtInt(broadLeaders)} of ${fmtInt(valid.length)} sectors sit in broad leadership — at least half their stocks above the 50-DMA with a positive three-month return. ${leader.name} leads at ${sectorChangeText(leader.change3m, leader.change3mSource)}.`
+}
+
+/* -------------------------------------------------------------------------- */
+/* Comparison windows, week-over-week breadth and strengthening / weakening   */
+/* -------------------------------------------------------------------------- */
+
+/* Offsets are stored-session counts, not calendar days: 1D = 1, 1W = 5, 1M = 22. */
+export const COMPARE_WINDOWS = [
+  { key: '1D', label: '1D', offset: 1, sessions: 1, ago: '1D ago' },
+  { key: '1W', label: '1W', offset: 5, sessions: 5, ago: '1W ago' },
+  { key: '1M', label: '1M', offset: 22, sessions: 22, ago: '1M ago' },
+]
+export const DEFAULT_COMPARE_WINDOW = '1W'
+export const WEEK_SESSIONS = 5
+export const HISTORY_SPARK_SESSIONS = 10
+export const STRENGTH_BAND_PP = 2.0
+export const TREND_RULE_TEXT =
+  'Rule: over five stored sessions, a change of +2.0 percentage points or more is Strengthening, −2.0 percentage points or less is Weakening, and anything in between is Stable.'
+
+const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+
+/** Round without ever returning a signed negative zero. */
+export function roundTo(value, digits = 1) {
+  if (!isFiniteNumber(value)) return null
+  const factor = 10 ** digits
+  const rounded = Math.round(value * factor) / factor
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
+function rowNetAdvances(row) {
+  if (!row || !isFiniteNumber(row.adv) || !isFiniteNumber(row.dec)) return null
+  return row.adv - row.dec
+}
+
+function rowNetHighLow(row) {
+  if (!row || !isFiniteNumber(row.highs) || !isFiniteNumber(row.lows)) return null
+  return row.highs - row.lows
+}
+
+function rowSnapshot(row) {
+  if (!row) return null
+  return {
+    date: row.date ?? null,
+    pct50: isFiniteNumber(row.pct50) ? row.pct50 : null,
+    pct200: isFiniteNumber(row.pct200) ? row.pct200 : null,
+    netAdvances: rowNetAdvances(row),
+    netHighLow: rowNetHighLow(row),
+  }
+}
+
+/**
+ * Latest stored session versus the session `offset` stored sessions earlier.
+ * Missing rows or readings produce nulls (rendered as —), never zero-fill.
+ */
+export function getWindowDelta(history, offset = WEEK_SESSIONS) {
+  const rows = Array.isArray(history) ? history : []
+  const last = rows.length > 0 ? rows[rows.length - 1] : null
+  const baseIdx = rows.length - 1 - offset
+  const base = baseIdx >= 0 ? rows[baseIdx] : null
+  const latest = rowSnapshot(last)
+  const earlier = rowSnapshot(base)
+  const diff = (a, b, digits = null) => {
+    if (!isFiniteNumber(a) || !isFiniteNumber(b)) return null
+    return digits === null ? a - b : roundTo(a - b, digits)
+  }
+  return {
+    offset,
+    available: Boolean(last && base),
+    latestDate: latest?.date ?? null,
+    baseDate: earlier?.date ?? null,
+    latest,
+    base: earlier,
+    pct50: diff(latest?.pct50, earlier?.pct50, 1),
+    pct200: diff(latest?.pct200, earlier?.pct200, 1),
+    netAdvances: diff(latest?.netAdvances, earlier?.netAdvances),
+    netHighLow: diff(latest?.netHighLow, earlier?.netHighLow),
+  }
+}
+
+/** Strengthening / weakening band for a 5-session change in percentage points. */
+export function breadthTrend(delta) {
+  if (!isFiniteNumber(delta)) {
+    return { key: 'missing', label: '—', tone: 'neutral', delta: null }
+  }
+  const rounded = roundTo(delta, 2)
+  if (rounded >= STRENGTH_BAND_PP) {
+    return { key: 'strengthening', label: 'Strengthening', tone: 'bullish', delta: rounded }
+  }
+  if (rounded <= -STRENGTH_BAND_PP) {
+    return { key: 'weakening', label: 'Weakening', tone: 'bearish', delta: rounded }
+  }
+  return { key: 'stable', label: 'Stable', tone: 'neutral', delta: rounded }
+}
+
+/** Sector Δ % > 50-DMA (1W): latest pct50 vs the row five sessions earlier. */
+export function sectorBreadthDelta1W(sector) {
+  const rows = Array.isArray(sector?.history) ? sector.history : []
+  if (rows.length < WEEK_SESSIONS + 1) return null
+  const latest = rows[rows.length - 1]?.pct50
+  const earlier = rows[rows.length - 1 - WEEK_SESSIONS]?.pct50
+  if (!isFiniteNumber(latest) || !isFiniteNumber(earlier)) return null
+  return roundTo(latest - earlier, 1)
+}
+
+/** Data-derived one-sentence read for the five-session window. */
+export function getWeekTakeaway(delta) {
+  if (!delta || !delta.available) {
+    return 'A one-week comparison needs six stored sessions; fewer are available, so changes are shown as —.'
+  }
+  const latest = delta.latest ?? {}
+  const p50 = delta.pct50
+  const p200 = delta.pct200
+
+  let first
+  if (isFiniteNumber(p50)) {
+    const abs = Math.abs(p50)
+    const verb = p50 > 0 ? 'rose' : p50 < 0 ? 'fell' : 'held steady'
+    const move = p50 === 0 ? '' : ` ${fmtNum(abs, 1)} pp`
+    first = `Stocks above the 50-DMA ${verb}${move} over five sessions to ${fmtPct(latest.pct50, 1)}`
+  } else {
+    first = 'The five-session change in the 50-DMA share is not available'
+  }
+
+  let second
+  if (isFiniteNumber(p200)) {
+    const abs = Math.abs(p200)
+    if (p200 === 0) second = `the 200-DMA share held at ${fmtPct(latest.pct200, 1)}`
+    else if (abs < STRENGTH_BAND_PP) second = `the 200-DMA share held near ${fmtPct(latest.pct200, 1)}`
+    else if (p200 < 0) second = `the 200-DMA share slipped ${fmtNum(abs, 1)} pp to ${fmtPct(latest.pct200, 1)}`
+    else second = `the 200-DMA share improved ${fmtNum(abs, 1)} pp to ${fmtPct(latest.pct200, 1)}`
+  } else {
+    second = 'the five-session change in the 200-DMA share is not available'
+  }
+
+  return `${first}, while ${second}.`
+}
+
+/** Everything "This week in breadth" needs: last 6 stored sessions + 1W deltas. */
+export function getWeekStrip(history) {
+  const source = Array.isArray(history) ? history : []
+  const rows = source.slice(-(WEEK_SESSIONS + 1)).map((row) => ({
+    date: row?.date ?? null,
+    ...rowSnapshot(row),
+  }))
+  const delta = getWindowDelta(source, WEEK_SESSIONS)
+  const trend50 = breadthTrend(delta.pct50)
+  const trend200 = breadthTrend(delta.pct200)
+  const averageDelta =
+    isFiniteNumber(delta.pct50) && isFiniteNumber(delta.pct200)
+      ? roundTo((delta.pct50 + delta.pct200) / 2, 1)
+      : null
+  const overall = breadthTrend(averageDelta)
+  const hasMissing =
+    rows.some(
+      (row) =>
+        row.netAdvances === null ||
+        row.pct50 === null ||
+        row.pct200 === null ||
+        row.netHighLow === null,
+    ) ||
+    delta.pct50 === null ||
+    delta.pct200 === null ||
+    delta.netAdvances === null ||
+    delta.netHighLow === null
+  return {
+    rows,
+    delta,
+    trend50,
+    trend200,
+    averageDelta,
+    overall,
+    hasMissing,
+    takeaway: getWeekTakeaway(delta),
+  }
 }
 
 /* -------------------------------------------------------------------------- */

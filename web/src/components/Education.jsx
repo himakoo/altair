@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import {
   Activity,
   ArrowUpDown,
+  CalendarRange,
   ChevronDown,
   Compass,
   Database,
@@ -39,6 +40,12 @@ const ITEMS = [
             Watch for <strong>divergence</strong>: if the NIFTY 50 rises but advances are fewer
             than declines, a handful of heavyweights is carrying the index while most stocks lag.
           </li>
+          <li>
+            The <strong>comparison badge</strong> on the Advance vs Decline card shows the change
+            in net advances, in stocks, over the selected 1D, 1W or 1M window (1, 5 or 22 stored
+            sessions). The small <strong>10-session sparkline</strong> below the split bar plots net
+            advances for the last ten stored sessions.
+          </li>
         </ul>
       </>
     ),
@@ -63,8 +70,14 @@ const ITEMS = [
             breaking down.
           </li>
           <li>
-            The <strong>10-session sparkline</strong> on the tape card shows the recent direction of
-            net highs minus lows as small diverging bars.
+            The <strong>10-session sparkline</strong> on the 52-week highs vs lows tape card shows
+            the recent direction of net highs minus lows as small diverging bars. The other three
+            tape cards carry matching 10-session line sparklines for net advances, % above the
+            50-DMA and % above the 200-DMA.
+          </li>
+          <li>
+            The <strong>comparison badge</strong> shows the change in net highs minus lows, in
+            stocks, over the selected 1D, 1W or 1M window.
           </li>
           <li>
             In <strong>Market internals</strong>, highs are drawn above the zero line and lows below
@@ -104,14 +117,79 @@ const ITEMS = [
             mixed/selective; below 40% is weak/defensive (risk-off).
           </li>
           <li>
-            The <strong>delta badge</strong> shows the change in percentage points versus the
-            previous trading session.
+            The <strong>delta badge</strong> shows the change in percentage points (pp) versus the
+            session selected in the <strong>Comparison window</strong> control above the cards: 1D
+            (one session earlier), 1W (five sessions earlier, the default) or 1M (22 sessions
+            earlier). The cards also carry a 10-session sparkline of the latest stored sessions.
           </li>
           <li>
             The <strong>Breadth Compass</strong> in the hero plots both readings as arcs from 0 to
             100 over shaded regime bands. The outer arc is 50-DMA participation, the inner arc is
             200-DMA participation, and the centre repeats the headline regime and the 50-DMA
             reading.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'week-over-week',
+    icon: CalendarRange,
+    title: 'Week-over-week breadth: 1W and strengthening / weakening',
+    summary: 'How the last five sessions changed breadth, and the ±2.0 pp rule behind Strengthening, Weakening and Stable.',
+    body: (
+      <>
+        <p>
+          <strong>1W means five stored trading sessions</strong>: the latest session compared with
+          the session five stored sessions earlier (currently 11 Dec 2026 → 18 Dec 2026). It is an
+          end-of-day comparison, not a calendar-week average. Exchange holidays need no special
+          handling because the comparison simply steps through stored sessions: 1D is 1 session
+          back, 1W is 5 sessions back and 1M is 22 sessions back.
+        </p>
+        <ul>
+          <li>
+            <strong>Comparison window on Today’s tape:</strong> the segmented control above the
+            four cards defaults to <strong>1W</strong> and drives one badge per card. Moving-average
+            cards show the change in <strong>percentage points (pp)</strong>; the Advance vs Decline
+            card shows the change in <strong>net advances</strong> (advances − declines) in stocks;
+            the 52-week highs vs lows card shows the change in <strong>net H − L</strong> (highs −
+            lows) in stocks.
+          </li>
+          <li>
+            <strong>10-session sparklines:</strong> each of the four tape cards plots the last ten
+            stored sessions — line sparklines for net advances, % above 50-DMA and % above 200-DMA,
+            and diverging bars for net 52-week highs minus lows. Only stored readings are plotted;
+            a missing session is skipped, never zero-filled.
+          </li>
+          <li>
+            <strong>This week in breadth:</strong> the strip below the tape cards lists the last six
+            stored sessions (the latest session plus its five-session baseline) with net advances,
+            % above 50-DMA, % above 200-DMA and net 52W highs − lows. Its Δ 1W figures compare the
+            latest session with the first of those six rows.
+          </li>
+          <li>
+            <strong>Strengthening / weakening rule (±2.0 pp band):</strong> for the five-session
+            change in % above the 50-DMA, Δ ≥ +2.0 pp is <strong>Strengthening</strong>, Δ ≤ −2.0 pp
+            is <strong>Weakening</strong>, and anything in between (for example +1.9 pp or −1.9 pp)
+            is <strong>Stable</strong>. The same rule applies to % above the 200-DMA. The optional
+            overall chip averages the two 50-DMA and 200-DMA deltas and applies the same ±2.0 pp
+            band. Every read uses an arrow, the signed change and a word, never colour alone.
+          </li>
+          <li>
+            <strong>Missing readings:</strong> if there are fewer than six stored sessions, or an
+            earlier or latest reading is missing, the delta and status show <strong>—</strong> in a
+            neutral style. Nothing is zero-filled, interpolated or estimated; every value is either
+            a stored reading, a derived change, or a dash.
+          </li>
+          <li>
+            <strong>Sectors:</strong> the league table, phone pulse cards and detail panel show a
+            sector <strong>1W return</strong> (official NSE sector index close versus its close five
+            stored sessions earlier) and <strong>Δ % &gt; 50-DMA (1W)</strong> — the latest share of
+            the sector’s stocks above their 50-DMA minus the same share five sessions earlier, in
+            percentage points. If the official index close is unavailable at either end, the 1W
+            return falls back to the equal-weight average of member-stock 1W returns and is marked
+            with <strong>≈</strong>. Sector history is computed from NSE’s current constituent list
+            applied across stored sessions, so it is not point-in-time membership.
           </li>
         </ul>
       </>
@@ -222,10 +300,15 @@ const ITEMS = [
     body: (
       <>
         <p>
-          All four panels share one timeframe control. <strong>1M, 3M, 6M and 1Y</strong> correspond
-          to approximately <strong>22, 66, 126 and 252</strong> stored trading sessions, and 6M is
-          the default. Changing the window updates every panel. On phones the panels sit in a
-          swipeable deck; on larger screens they form one grid.
+          All four panels share one timeframe control. <strong>1W</strong> is <strong>six stored
+          sessions</strong> — the latest five sessions plus the baseline session five sessions
+          earlier — so the first plotted point is the 1W baseline. <strong>1M, 3M, 6M and 1Y</strong>{' '}
+          correspond to approximately <strong>22, 66, 126 and 252</strong> stored trading sessions,
+          and 6M is the default. Short windows show a visible dot on every session (and narrower
+          bars where bars are used); if fewer sessions are stored, the window simply renders fewer
+          points. Changing the timeframe updates every panel, its takeaway, screen-reader summary
+          and data table. On phones the panels sit in a swipeable deck; on larger screens they form
+          one grid.
         </p>
         <ul>
           <li>
@@ -285,30 +368,39 @@ const ITEMS = [
           <li>
             <strong>Sector Pulse</strong> (phone): ranked horizontal bars show each sector’s
             3-month return, diverging from zero. A diamond marks the one-day change on the same
-            scale. Two small meters below show the share of stocks above the 50-DMA and 200-DMA.
+            scale. Each row also shows the 1D move, the 1W return pill, the five-session change in
+            50-DMA participation (Δ 50-DMA · 1W, with arrow, signed pp and Strengthening /
+            Weakening / Stable word) and two small meters for the share of stocks above the 50-DMA
+            and 200-DMA. A tiny sparkline under the 50-DMA meter traces that share over the last 22
+            stored sector sessions.
           </li>
           <li>
-            <strong>League table:</strong> the same sector set with 1D change, 3M return, advance /
-            decline split, % above 50-DMA, % above 200-DMA and 52-week highs / lows. It is ranked by
-            3M return (highest first) by default. On larger screens, select a column heading to
-            sort, and select it again to reverse; on smaller screens use the <strong>Sort by</strong>{' '}
-            control and direction button. Rows show their current rank.
+            <strong>League table:</strong> the same sector set with 1D change, 1W return, 3M return,
+            advance / decline split, % above 50-DMA, Δ % &gt; 50-DMA (1W), % above 200-DMA and
+            52-week highs / lows. It is ranked by 3M return (highest first) by default. On larger
+            screens, select a column heading to sort, and select it again to reverse; on smaller
+            screens use the <strong>Sort by</strong> control and direction button. Rows show their
+            current rank, and missing readings always sort last whichever direction is active.
+            Compact rows on phones and tablets also show the 1W return pill and the 1W breadth
+            delta.
           </li>
           <li>
             <strong>Sector detail:</strong> selecting a sector opens a panel (a bottom sheet on
             phones, a side panel on desktop) with an advance/decline split, both participation
-            gauges, highs and lows, and every stock in the sector ranked by 3-month return. Each
-            stock row shows a diverging 3M return bar, symbol, name, latest close, 1D change and
-            four status marks: <code>&gt;50</code> above 50-DMA, <code>&gt;200</code> above
-            200-DMA, <code>52H</code> at a 52-week high and <code>52L</code> at a 52-week low. Solid
-            badges are on; dashed badges are off. A dash (—) means the stock lacks enough history
-            for a 3-month return.
+            gauges, the Δ 50-DMA · 1W read, highs and lows, and every stock in the sector ranked by
+            3-month return. Each stock row shows a diverging 3M return bar, symbol, name, latest
+            close, 1D change, 1W return and four status marks: <code>&gt;50</code> above 50-DMA,{' '}
+            <code>&gt;200</code> above 200-DMA, <code>52H</code> at a 52-week high and{' '}
+            <code>52L</code> at a 52-week low. Solid badges are on; dashed badges are off. A dash
+            (—) means the stock lacks enough history for that return.
           </li>
           <li>
-            <strong>Official versus approximate:</strong> 1D change and 3M return use the official
-            NSE sector index close. When that close was unavailable, the equal-weight average of
-            the sector’s member stocks is shown and marked with <strong>≈</strong>. The tooltip or
-            title on a value explains which basis is used.
+            <strong>Official versus approximate:</strong> 1D change, 1W return and 3M return use
+            the official NSE sector index close. When that close was unavailable at either end of
+            the window, the equal-weight average of the sector’s member stocks is shown and marked
+            with <strong>≈</strong>. The tooltip or title on a value explains which basis is used.
+            Sector breadth history (and therefore Δ % &gt; 50-DMA (1W)) is computed from NSE’s
+            current constituent lists applied across stored sessions, not point-in-time membership.
           </li>
           <li>
             <strong>Automatic readings:</strong> the notes above the map are generated from the
@@ -354,10 +446,19 @@ const ITEMS = [
             membership record.
           </li>
           <li>
-            <strong>Price changes:</strong> one-day changes and 3-month returns are corporate-action
-            adjusted for splits and bonuses using NSE’s previous-close field. 52-week highs and lows
-            and moving averages use unadjusted local highs, lows and closes, consistently across
-            each series.
+            <strong>Price changes:</strong> one-day changes, 1-week returns and 3-month returns are
+            corporate-action adjusted for splits and bonuses using NSE’s previous-close field.
+            52-week highs and lows and moving averages use unadjusted local highs, lows and closes,
+            consistently across each series.
+          </li>
+          <li>
+            <strong>1-week return (stocks and sectors):</strong> five stored trading sessions. A
+            stock’s return compares its latest adjusted close with its adjusted close at the last
+            bar on or before the session five stored sessions earlier. A sector’s 1W return uses
+            the official sector index close on the latest session versus its close on that base
+            session (or the equal-weight average of member-stock 1W returns, marked ≈, when the
+            index close is unavailable). Fewer than six stored sessions, or a missing base
+            reading, gives —.
           </li>
           <li>
             <strong>3-month return (sectors and stocks):</strong> the latest close compared with the
@@ -366,6 +467,20 @@ const ITEMS = [
             average of members, marked ≈, if that close was unavailable). Inside a sector detail
             panel each stock uses its own adjusted close over the same window. Stocks with less than
             three months of history show a dash.
+          </li>
+          <li>
+            <strong>Sector breadth history:</strong> each sector’s 22-session history (used for the
+            Δ % &gt; 50-DMA (1W) column and bucket sparkline) is built from the existing breadth
+            series — NSE’s current constituent list for that sectoral index applied across stored
+            sessions — paired with the sector index’s official close where available (null
+            otherwise). It is a fixed-membership series, not a point-in-time record.
+          </li>
+          <li>
+            <strong>Comparison windows:</strong> 1D, 1W and 1M in the dashboard comparison control
+            step back 1, 5 and 22 stored sessions respectively — they are session offsets, not
+            calendar periods. The Screener’s 1M/3M/6M stock returns are separate calendar-month
+            lookbacks. Missing readings are shown as — in a neutral state and are never
+            zero-filled.
           </li>
           <li>
             <strong>Warm-up periods:</strong> a stock needs at least 50, 200 or 252 stored sessions

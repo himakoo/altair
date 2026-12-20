@@ -29,6 +29,7 @@ import { getInternalsTakeaways } from '../lib/insights.js'
 import SectionHeading from './SectionHeading.jsx'
 
 const TIMEFRAMES = [
+  { key: '1W', label: '1W', sessions: 6 },
   { key: '1M', label: '1M', sessions: 22 },
   { key: '3M', label: '3M', sessions: 66 },
   { key: '6M', label: '6M', sessions: 126 },
@@ -340,6 +341,17 @@ export default function BreadthHistory({ history }) {
 
   const takeaways = useMemo(() => getInternalsTakeaways(derived.withLines), [derived.withLines])
   const n = rows.length
+  /* Short windows (1W = 6 sessions) get visible dots/markers and capped bar widths. */
+  const shortSeries = n > 0 && n <= 12
+  const dot50 = shortSeries
+    ? { r: 3, strokeWidth: 1.5, stroke: 'var(--surface)', fill: 'var(--chart-50)' }
+    : false
+  const dot200 = shortSeries
+    ? { r: 3, strokeWidth: 1.5, stroke: 'var(--surface)', fill: 'var(--chart-200)' }
+    : false
+  const dotLine = shortSeries
+    ? { r: 3.1, strokeWidth: 1.5, stroke: 'var(--surface)', fill: 'var(--chart-50)' }
+    : false
 
   const pressureDomain = useMemo(
     () => niceDomain(derived.withLines.map((r) => r.net)),
@@ -390,7 +402,7 @@ export default function BreadthHistory({ history }) {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setTimeframe(tf.key)}
-                    className={`press num inline-flex h-11 min-w-[58px] flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 font-mono text-[12px] font-semibold sm:flex-none ${
+                    className={`press num inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 font-mono text-[12px] font-semibold sm:min-w-[58px] sm:flex-none sm:px-3.5 ${
                       selected
                         ? 'bg-ink text-canvas shadow-sm'
                         : 'text-muted hover:text-ink'
@@ -491,7 +503,7 @@ export default function BreadthHistory({ history }) {
                   name="Above 50-DMA"
                   stroke="var(--chart-50)"
                   strokeWidth={2.6}
-                  dot={false}
+                  dot={dot50}
                   activeDot={{ r: 4.5, strokeWidth: 2, stroke: 'var(--surface)', fill: 'var(--chart-50)' }}
                   isAnimationActive={false}
                 />
@@ -501,7 +513,7 @@ export default function BreadthHistory({ history }) {
                   name="Above 200-DMA"
                   stroke="var(--chart-200)"
                   strokeWidth={2.1}
-                  dot={false}
+                  dot={dot200}
                   activeDot={{ r: 4.5, strokeWidth: 2, stroke: 'var(--surface)', fill: 'var(--chart-200)' }}
                   isAnimationActive={false}
                 />
@@ -566,7 +578,13 @@ export default function BreadthHistory({ history }) {
                   cursor={{ fill: 'var(--surface-2)' }}
                   wrapperStyle={{ outline: 'none', zIndex: 5 }}
                 />
-                <Bar dataKey="net" name="Net advances" radius={[2, 2, 2, 2]} isAnimationActive={false}>
+                <Bar
+                  dataKey="net"
+                  name="Net advances"
+                  radius={shortSeries ? [3, 3, 3, 3] : [2, 2, 2, 2]}
+                  maxBarSize={shortSeries ? 34 : undefined}
+                  isAnimationActive={false}
+                >
                   {derived.withLines.map((row, i) => (
                     <Cell
                       key={`${row.date}-${i}`}
@@ -655,7 +673,7 @@ export default function BreadthHistory({ history }) {
                   stroke="var(--chart-50)"
                   strokeWidth={2.5}
                   fill="url(#adFill)"
-                  dot={false}
+                  dot={dotLine}
                   activeDot={{ r: 4.5, strokeWidth: 2, stroke: 'var(--surface)', fill: 'var(--chart-50)' }}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -732,6 +750,7 @@ export default function BreadthHistory({ history }) {
                   fill="var(--up-fill)"
                   fillOpacity={0.82}
                   radius={[2, 2, 0, 0]}
+                  maxBarSize={shortSeries ? 26 : undefined}
                   isAnimationActive={false}
                 />
                 <Bar
@@ -741,6 +760,7 @@ export default function BreadthHistory({ history }) {
                   fill="var(--down-fill)"
                   fillOpacity={0.82}
                   radius={[0, 0, 2, 2]}
+                  maxBarSize={shortSeries ? 26 : undefined}
                   isAnimationActive={false}
                 />
                 <Line
@@ -749,7 +769,7 @@ export default function BreadthHistory({ history }) {
                   name="Net H − L"
                   stroke="var(--chart-50)"
                   strokeWidth={2.2}
-                  dot={false}
+                  dot={dotLine}
                   activeDot={{ r: 4.5, strokeWidth: 2, stroke: 'var(--surface)', fill: 'var(--chart-50)' }}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -761,9 +781,11 @@ export default function BreadthHistory({ history }) {
       </div>
 
       <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-        Window: {fmtDate(windowStart)} to {fmtDate(windowEnd)} · {fmtInt(n)} stored trading
-        sessions. 1M, 3M, 6M and 1Y correspond to approximately 22, 66, 126 and 252 sessions.
-        Hover, tap or drag across a chart for the exact session readings.
+        Window: {fmtDate(windowStart)} to {fmtDate(windowEnd)} · {fmtInt(n)} stored trading sessions.
+        1W is six stored sessions (the latest five plus the baseline session five sessions earlier);
+        1M, 3M, 6M and 1Y correspond to approximately 22, 66, 126 and 252 sessions. Short windows
+        show a dot on every session. Hover, tap or drag across a chart for the exact session
+        readings.
       </p>
     </section>
   )

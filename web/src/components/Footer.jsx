@@ -37,9 +37,9 @@ export default function Footer({ meta, onLearnClick }) {
             </p>
             <p className="mt-3 max-w-[44ch] text-[12.5px] leading-relaxed text-on-strong-muted">
               A personal end-of-day dashboard for NSE market breadth and a top-gainers screener —
-              advances and declines, moving-average participation, 52-week extremes, sector strength
-              and 1, 3 and 6-month stock returns, computed from official NSE files. It updates
-              itself after each weekday close.
+              advances and declines, moving-average participation, week-over-week breadth,
+              52-week extremes, sector strength and 1-week plus 1, 3 and 6-month stock returns,
+              computed from official NSE files. It updates itself after each weekday close.
             </p>
           </div>
           <div className="shrink-0 text-on-strong">
@@ -95,9 +95,9 @@ export default function Footer({ meta, onLearnClick }) {
               <li>
                 <span className="font-semibold text-on-strong">Indicators describe the past.</span>{' '}
                 Derived figures — advances/declines, 52-week highs/lows, moving-average breadth,
-                regime labels, the cumulative A/D line, sector aggregates and 1, 3 and 6-month stock
-                returns — are computed from official files. No simulated values or manual uploads
-                are used. See{' '}
+                week-over-week changes (1D/1W/1M session offsets), regime labels, the cumulative A/D
+                line, sector aggregates and 1-week plus 1, 3 and 6-month stock returns — are computed
+                from official files. No simulated values or manual uploads are used. See{' '}
                 <a
                   href="#learn-title"
                   onClick={onLearnClick}

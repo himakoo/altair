@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import {
   clampPct,
@@ -7,32 +8,58 @@ import {
   fmtSigned,
   round1,
 } from '../lib/format.js'
+import {
+  COMPARE_WINDOWS,
+  DEFAULT_COMPARE_WINDOW,
+  HISTORY_SPARK_SESSIONS,
+  getWindowDelta,
+} from '../lib/insights.js'
 import { levelColorVar, tone } from '../lib/tone.js'
 import SectionHeading from './SectionHeading.jsx'
 
-function DeltaBadge({ value }) {
-  if (value === null || value === undefined) {
-    return (
-      <span className="inline-flex shrink-0 items-center rounded-full bg-chip px-2.5 py-1.5 text-[10.5px] font-semibold leading-none text-muted">
-        no prior session
-      </span>
-    )
-  }
-  const rounded = Number(value.toFixed(1))
+const isNum = (value) => typeof value === 'number' && Number.isFinite(value)
+
+const sessionsWord = (offset) => `${offset} stored ${offset === 1 ? 'session' : 'sessions'}`
+
+const DELTA_TITLES = {
+  pct: (offset, key) =>
+    `Change in percentage points versus the session ${sessionsWord(offset)} earlier (${key} ago).`,
+  netAdv: (offset, key) =>
+    `Change in net advances (advances minus declines), in stocks, versus the session ${sessionsWord(offset)} earlier (${key} ago).`,
+  hl: (offset, key) =>
+    `Change in net 52-week highs minus lows, in stocks, versus the session ${sessionsWord(offset)} earlier (${key} ago).`,
+}
+
+function DeltaBadge({
+  value,
+  unit = 'pp',
+  digits = 1,
+  windowKey = '1W',
+  offset = 5,
+  kind = 'pct',
+  onStrong = false,
+}) {
+  const missing = !isNum(value)
+  const rounded = missing ? null : Number(value.toFixed(digits))
+  const title = missing
+    ? `No stored session ${sessionsWord(offset)} earlier with a reading to compare (${windowKey} ago).`
+    : (DELTA_TITLES[kind] ?? DELTA_TITLES.pct)(offset, windowKey)
+
+  const neutralCls = onStrong ? 'bg-white/10 text-on-strong' : 'bg-chip text-muted'
+  const upCls = onStrong ? 'bg-white/10 text-up-on-hero' : 'bg-up-soft text-up'
+  const downCls = onStrong ? 'bg-white/10 text-down-on-hero' : 'bg-down-soft text-down'
   const cls =
-    rounded > 0
-      ? 'bg-up-soft text-up'
-      : rounded < 0
-        ? 'bg-down-soft text-down'
-        : 'bg-chip text-muted'
-  const Icon = rounded > 0 ? ArrowUp : rounded < 0 ? ArrowDown : Minus
+    missing || rounded === 0 ? neutralCls : rounded > 0 ? upCls : downCls
+  const Icon = missing || rounded === 0 ? Minus : rounded > 0 ? ArrowUp : ArrowDown
+
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10.5px] font-semibold leading-none ${cls}`}
-      title="Change in percentage points versus the previous trading session"
+      title={title}
     >
       <Icon size={11} strokeWidth={2.8} aria-hidden="true" />
-      {fmtSigned(rounded, 1)} pp
+      {missing ? '—' : `${fmtSigned(rounded, digits)}${unit ? ` ${unit}` : ''}`}
+      <span className="font-medium opacity-75">· vs {windowKey} ago</span>
     </span>
   )
 }
@@ -106,6 +133,124 @@ function ZoneGauge({ value }) {
         <span className="whitespace-nowrap">Weak &lt;40</span>
         <span className="whitespace-nowrap">Mixed 40–60</span>
         <span className="whitespace-nowrap">Broad &gt;60</span>
+      </div>
+    </div>
+  )
+}
+
+/** Small ten-session line sparkline with visible dots and an emphasised latest point. */
+function SparkLine({
+  series,
+  stroke,
+  fill = null,
+  zeroLine = false,
+  onStrong = false,
+  label,
+  summaryLabel,
+  unit = 'num',
+}) {
+  const captionCls = onStrong ? 'text-on-strong-muted' : 'text-subtle'
+  const midCls = onStrong ? 'text-on-strong' : 'text-muted'
+  if (!series.length) {
+    return (
+      <div className={`flex h-[60px] items-center justify-end text-right text-[11px] leading-snug ${onStrong ? 'text-on-strong-muted' : 'text-subtle'}`}>
+        No stored sessions for the 10-session sparkline.
+      </div>
+    )
+  }
+  const values = series.map((p) => p.value)
+  const dates = series.map((p) => p.date)
+  const W = 240
+  const H = 44
+  const padX = 4
+  const padY = 6
+  const rawLo = Math.min(...values)
+  const rawHi = Math.max(...values)
+  let lo = zeroLine ? Math.min(rawLo, 0) : rawLo
+  let hi = zeroLine ? Math.max(rawHi, 0) : rawHi
+  if (lo === hi) {
+    lo -= 1
+    hi += 1
+  }
+  const xFor = (i) =>
+    values.length === 1 ? W / 2 : padX + (i * (W - padX * 2)) / (values.length - 1)
+  const yFor = (v) => padY + (1 - (v - lo) / (hi - lo)) * (H - padY * 2)
+  const points = values.map((v, i) => [xFor(i), yFor(v)])
+  const linePath = points
+    .map(([px, py], i) => `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`)
+    .join(' ')
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L${points[points.length - 1][0].toFixed(1)} ${H} L${points[0][0].toFixed(1)} ${H} Z`
+      : null
+  const zeroY = zeroLine ? yFor(0) : null
+  const lastIdx = values.length - 1
+  const lastValue = values[lastIdx]
+  const lastFill = onStrong
+    ? lastValue > 0
+      ? 'var(--up-on-hero)'
+      : lastValue < 0
+        ? 'var(--down-on-hero)'
+        : 'var(--on-strong)'
+    : stroke
+  const summary = series
+    .map((p) => `${p.date ? `${fmtDateShort(p.date)}: ` : ''}${unit === 'pct' ? fmtPct(p.value, 1) : fmtSigned(p.value, 0)}`)
+    .join('; ')
+
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        className="block h-[46px] w-full overflow-visible"
+        role="img"
+        aria-label={`${summaryLabel} over the last ${series.length} ${series.length === 1 ? 'session' : 'sessions'}: ${summary}.`}
+      >
+        {areaPath && fill ? <path d={areaPath} fill={fill} stroke="none" /> : null}
+        {zeroLine ? (
+          <line
+            x1="0"
+            x2={W}
+            y1={zeroY}
+            y2={zeroY}
+            stroke={onStrong ? 'var(--on-strong-line)' : 'var(--line-strong)'}
+            strokeWidth="1"
+            strokeDasharray="2 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : null}
+        <path
+          d={linePath}
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        {points.map(([px, py], i) => {
+          const isLast = i === lastIdx
+          const lastStroke = onStrong ? 'var(--panel-strong)' : 'var(--surface)'
+          return isLast ? (
+            <circle
+              key={i}
+              cx={px}
+              cy={py}
+              r="2.9"
+              fill={lastFill}
+              stroke={lastStroke}
+              strokeWidth="1.4"
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : (
+            <circle key={i} cx={px} cy={py} r="1.7" fill={stroke} fillOpacity="0.85" />
+          )
+        })}
+      </svg>
+      <div className={`mt-1 flex items-center justify-between gap-2 font-mono text-[10px] leading-none ${captionCls}`}>
+        <span>{dates[0] ? fmtDateShort(dates[0]) : ''}</span>
+        <span className={`min-w-0 truncate text-center ${midCls}`}>{label}</span>
+        <span>{dates[lastIdx] ? fmtDateShort(dates[lastIdx]) : ''}</span>
       </div>
     </div>
   )
@@ -197,8 +342,22 @@ function SupportingCard({ title, children, className = '', delay = 0, strong = f
   )
 }
 
+function buildSeries(rows, pick) {
+  return rows
+    .map((row) => ({ date: row?.date ?? null, value: pick(row) }))
+    .filter((point) => isNum(point.value))
+}
+
 export default function InstrumentGrid({ active, history, meta }) {
   const c = active.current
+  const [compareKey, setCompareKey] = useState(DEFAULT_COMPARE_WINDOW)
+  const compare =
+    COMPARE_WINDOWS.find((window) => window.key === compareKey) ?? COMPARE_WINDOWS[1]
+  const delta = useMemo(
+    () => getWindowDelta(history, compare.offset),
+    [history, compare.offset],
+  )
+
   const hasCounts = [c.adv, c.dec, c.unch].every(
     (value) => typeof value === 'number' && Number.isFinite(value),
   )
@@ -225,6 +384,17 @@ export default function InstrumentGrid({ active, history, meta }) {
     c.netHighLow > 0 ? 'text-up' : c.netHighLow < 0 ? 'text-down' : 'text-ink'
   const regimeTone = tone(c.regime200?.tone)
 
+  /* Last 10 stored sessions for the sparklines (missing readings are skipped, never zero-filled). */
+  const sparkRows = useMemo(
+    () => (Array.isArray(history) ? history.slice(-HISTORY_SPARK_SESSIONS) : []),
+    [history],
+  )
+  const sparkNet = buildSeries(sparkRows, (row) =>
+    isNum(row?.adv) && isNum(row?.dec) ? row.adv - row.dec : null,
+  )
+  const spark50 = buildSeries(sparkRows, (row) => (isNum(row?.pct50) ? row.pct50 : null))
+  const spark200 = buildSeries(sparkRows, (row) => (isNum(row?.pct200) ? row.pct200 : null))
+
   const recent = (history ?? [])
     .filter(
       (row) =>
@@ -247,8 +417,53 @@ export default function InstrumentGrid({ active, history, meta }) {
       <SectionHeading
         id="tape-title"
         title="Today’s tape"
-        description="How widely All NSE Equities moved, and how much of the market sits above its medium- and long-term averages."
+        description="How widely All NSE Equities moved, and how much of the market sits above its medium- and long-term averages. The comparison window sets the change shown on every card."
       />
+
+      <div className="mt-5 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+        <div className="flex flex-col gap-2">
+          <span
+            id="compare-window-label"
+            className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted"
+          >
+            Comparison window
+          </span>
+          <div
+            role="group"
+            aria-labelledby="compare-window-label"
+            className="inline-flex w-full rounded-full border border-line bg-surface p-1 shadow-[var(--shadow-soft)] sm:w-auto"
+          >
+            {COMPARE_WINDOWS.map((window) => {
+              const selected = window.key === compare.key
+              return (
+                <button
+                  key={window.key}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setCompareKey(window.key)}
+                  title={`Compare with the session ${window.offset} stored ${window.offset === 1 ? 'session' : 'sessions'} earlier`}
+                  className={`press num inline-flex h-11 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 font-mono text-[12px] font-semibold sm:flex-none ${
+                    selected ? 'bg-ink text-canvas shadow-sm' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {window.label}
+                  <span
+                    className={`hidden font-mono text-[9.5px] font-medium sm:inline ${
+                      selected ? 'opacity-70' : 'opacity-55'
+                    }`}
+                  >
+                    {window.sessions} {window.sessions === 1 ? 'session' : 'sessions'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <p className="max-w-[46ch] text-[11.5px] leading-relaxed text-muted sm:text-right">
+          1D, 1W and 1M step back 1, 5 and 22 stored trading sessions. Moving-average badges are in
+          percentage points (pp); net advance and high/low badges are in stocks.
+        </p>
+      </div>
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 md:grid-cols-2 lg:grid-cols-12 lg:gap-5">
         {/* Lead instrument: Advance vs Decline */}
@@ -304,6 +519,19 @@ export default function InstrumentGrid({ active, history, meta }) {
             </div>
           </div>
 
+          <div className="mt-7 sm:mt-8">
+            <SparkLine
+              series={sparkNet}
+              stroke="var(--on-strong)"
+              fill="rgba(255,255,255,0.08)"
+              zeroLine
+              onStrong
+              label="net advances · 10 sessions"
+              summaryLabel="Net advances (advances minus declines)"
+              unit="stocks"
+            />
+          </div>
+
           <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-white/10 pt-6 sm:pt-7">
             <div>
               <dt className="text-[11px] leading-none text-on-strong-muted">A/D ratio</dt>
@@ -324,11 +552,26 @@ export default function InstrumentGrid({ active, history, meta }) {
               </dd>
             </div>
           </dl>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] leading-none text-on-strong-muted">
+              Net advances change
+            </span>
+            <DeltaBadge
+              value={delta.netAdvances}
+              unit="stocks"
+              digits={0}
+              windowKey={compare.key}
+              offset={compare.offset}
+              kind="netAdv"
+              onStrong
+            />
+          </div>
         </article>
 
         {/* Supporting reading: % above 50-DMA */}
         <SupportingCard className="lg:col-span-3" delay={120}>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0">
               <h3 className="text-[13px] font-semibold leading-snug text-muted">
                 % above 50-day average
@@ -337,21 +580,38 @@ export default function InstrumentGrid({ active, history, meta }) {
                 {fmtPct(c.pct50, 1)}
               </p>
             </div>
-            <DeltaBadge value={c.deltaPct50} />
+            <DeltaBadge
+              value={delta.pct50}
+              unit="pp"
+              digits={1}
+              windowKey={compare.key}
+              offset={compare.offset}
+              kind="pct"
+            />
           </div>
           <p className="mt-3.5 text-[12.5px] leading-relaxed text-muted">
             <span className="num font-semibold text-ink">{fmtInt(c.above50Count)}</span> of{' '}
             <span className="num font-semibold text-ink">{fmtInt(c.dma50Count)}</span> stocks trade
             above their 50-day average
           </p>
-          <div className="mt-auto pt-7">
+          <div className="mt-5">
+            <SparkLine
+              series={spark50}
+              stroke="var(--chart-50)"
+              fill="var(--cobalt-soft)"
+              label="50-DMA · 10 sessions"
+              summaryLabel="Share above the 50-DMA"
+              unit="pct"
+            />
+          </div>
+          <div className="mt-auto pt-6">
             <Gauge2080 value={c.pct50} />
           </div>
         </SupportingCard>
 
         {/* Supporting reading: % above 200-DMA */}
         <SupportingCard className="lg:col-span-3" delay={200}>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0">
               <h3 className="text-[13px] font-semibold leading-snug text-muted">
                 % above 200-day average
@@ -360,14 +620,31 @@ export default function InstrumentGrid({ active, history, meta }) {
                 {fmtPct(c.pct200, 1)}
               </p>
             </div>
-            <DeltaBadge value={c.deltaPct200} />
+            <DeltaBadge
+              value={delta.pct200}
+              unit="pp"
+              digits={1}
+              windowKey={compare.key}
+              offset={compare.offset}
+              kind="pct"
+            />
           </div>
           <p className="mt-3.5 text-[12.5px] leading-relaxed text-muted">
             <span className="num font-semibold text-ink">{fmtInt(c.above200Count)}</span> of{' '}
             <span className="num font-semibold text-ink">{fmtInt(c.dma200Count)}</span> stocks trade
             above their 200-day average
           </p>
-          <div className="mt-auto space-y-3.5 pt-7">
+          <div className="mt-5">
+            <SparkLine
+              series={spark200}
+              stroke="var(--chart-200)"
+              fill="var(--surface-3)"
+              label="200-DMA · 10 sessions"
+              summaryLabel="Share above the 200-DMA"
+              unit="pct"
+            />
+          </div>
+          <div className="mt-auto space-y-3.5 pt-6">
             <ZoneGauge value={c.pct200} />
             <p className="flex items-center gap-2 text-[12px] font-semibold leading-none text-ink">
               <span className={`h-2 w-2 shrink-0 rounded-full ${regimeTone.dot}`} aria-hidden="true" />
@@ -397,11 +674,19 @@ export default function InstrumentGrid({ active, history, meta }) {
                   <span className="text-[12px] font-medium text-muted">lows</span>
                 </p>
               </div>
-              <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted">
+              <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-muted">
                 <span>Net highs − lows</span>
                 <span className={`num font-mono text-[13px] font-semibold ${netHlClass}`}>
                   {fmtSigned(c.netHighLow, 0)}
                 </span>
+                <DeltaBadge
+                  value={delta.netHighLow}
+                  unit="stocks"
+                  digits={0}
+                  windowKey={compare.key}
+                  offset={compare.offset}
+                  kind="hl"
+                />
               </p>
             </div>
             <div className="w-full shrink-0 sm:w-[46%] sm:min-w-[190px] sm:self-end">

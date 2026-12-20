@@ -9,6 +9,7 @@ import Screener from './components/Screener.jsx'
 import SectorStrength from './components/SectorStrength.jsx'
 import { ErrorState, LoadingState } from './components/States.jsx'
 import TopNav from './components/TopNav.jsx'
+import WeekInBreadth from './components/WeekInBreadth.jsx'
 
 // data.json is published next to index.html by the Python ETL and copied into
 // the build by Vite (web/public/data -> dist/data). The BASE_URL-relative path
@@ -215,6 +216,7 @@ export default function App() {
             <div className="shell pb-4 sm:pb-6">
               <NiftyChart history={active.history} />
               <InstrumentGrid active={active} history={active.history} meta={data.meta} />
+              <WeekInBreadth history={active.history} meta={data.meta} />
               <BreadthHistory history={active.history} />
               <SectorStrength
                 sectors={data.sectors}

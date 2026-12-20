@@ -46,7 +46,7 @@ export default function SectorStrength({ sectors, meta, current, benchmark }) {
       <SectionHeading
         id="sector-title"
         title="Sector strength"
-        description={`How participation and three-month returns line up across the ${list.length} core NSE sectoral indices. Open any sector to see every stock it contains.`}
+        description={`How participation, one-week moves and three-month returns line up across the ${list.length} core NSE sectoral indices. Open any sector to see every stock it contains.`}
       />
 
       <div className="mt-6 sm:mt-8">

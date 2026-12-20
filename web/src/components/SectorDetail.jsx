@@ -10,9 +10,9 @@ import {
   fmtPct,
   fmtSigned,
 } from '../lib/format.js'
-import { sectorChangeText, stockReturnTitle } from '../lib/insights.js'
+import { sectorChangeText, stockReturn1wTitle, stockReturnTitle } from '../lib/insights.js'
 import { changeTextClass, levelBarClass, levelTextClass } from '../lib/tone.js'
-import { ChangePill, StockMarks } from './SectorBits.jsx'
+import { ChangePill, SectorTrendBadge, StockMarks } from './SectorBits.jsx'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -309,7 +309,9 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
       ? `${fmtDateShort(meta.return3mBaseDate)} → ${fmtDate(meta.asOf)}`
       : 'trailing three months'
   const approxText =
-    sector.changeSource === 'constituents' || sector.change3mSource === 'constituents'
+    sector.changeSource === 'constituents' ||
+    sector.change1wSource === 'constituents' ||
+    sector.change3mSource === 'constituents'
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center lg:items-stretch lg:justify-end">
@@ -366,6 +368,9 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
                 1D <ChangePill sector={sector} kind="1d" size="sm" />
               </span>
               <span className="inline-flex items-center gap-1.5">
+                1W <ChangePill sector={sector} kind="1w" size="sm" />
+              </span>
+              <span className="inline-flex items-center gap-1.5">
                 3M <ChangePill sector={sector} kind="3m" size="sm" />
               </span>
             </div>
@@ -400,6 +405,10 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
               </SummaryCell>
               <SummaryCell label="Above 50-DMA">
                 <Gauge50 value={sector.pct50} />
+                <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] leading-none text-muted">
+                  <span className="font-medium">Δ 50-DMA · 1W</span>
+                  <SectorTrendBadge sector={sector} size="sm" />
+                </p>
               </SummaryCell>
               <SummaryCell label="Above 200-DMA">
                 <Gauge200 value={sector.pct200} />
@@ -441,7 +450,9 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
               <p>
                 The bar under each stock is its 3-month price return, diverging from zero across a
                 ±{fmtNum(maxAbs, 1)}% scale. ₹ values are the latest close; the percentage beside
-                them is the one-day change.
+                them is the one-day change, and the 1W line is the five-session price return.
+                Δ 50-DMA · 1W compares the sector’s latest share above the 50-DMA with five stored
+                sessions earlier (≥ +2.0 pp Strengthening, ≤ −2.0 pp Weakening, otherwise Stable).
               </p>
             </div>
 
@@ -453,6 +464,10 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
               <ol className="mt-4 divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface shadow-[var(--shadow-soft)]">
                 {stocks.map((stock, index) => {
                   const hasReturn = stock.return3m !== null && stock.return3m !== undefined && !Number.isNaN(stock.return3m)
+                  const hasReturn1w = typeof stock.return1w === 'number' && Number.isFinite(stock.return1w)
+                  const return1wTitle = hasReturn1w
+                    ? stockReturn1wTitle(meta)
+                    : 'Not enough price history for a one-week return'
                   const positive = hasReturn && stock.return3m > 0
                   const negative = hasReturn && stock.return3m < 0
                   const width = hasReturn
@@ -519,6 +534,12 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
                             </span>
                             <span className="ml-1 text-subtle">1D</span>
                           </p>
+                          <p className="mt-1.5 whitespace-nowrap font-mono text-[10px] leading-none text-muted" title={return1wTitle}>
+                            <span className={hasReturn1w ? changeTextClass(stock.return1w) : 'text-muted'}>
+                              {hasReturn1w ? fmtSigned(stock.return1w, 2, '%') : '—'}
+                            </span>
+                            <span className="ml-1 text-subtle">1W</span>
+                          </p>
                         </div>
                       </div>
 
@@ -558,7 +579,8 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
                       <span className="sr-only">
                         Rank {index + 1}: {stock.symbol}, {stock.name}. Three-month return{' '}
                         {hasReturn ? fmtSigned(stock.return3m, 2, '%') : 'not available'}. Close ₹
-                        {fmtNum(stock.close, 2)}. One-day change {fmtSigned(stock.changePct, 2, '%')}.
+                        {fmtNum(stock.close, 2)}. One-day change {fmtSigned(stock.changePct, 2, '%')}. One-week
+                        return {hasReturn1w ? fmtSigned(stock.return1w, 2, '%') : 'not available'}.
                         {isHighlight ? ' Highlighted from the screener.' : ''}
                       </span>
                     </li>
@@ -574,13 +596,16 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
                 : ''}
               {' · '}
               {fmtInt(sector.configuredCount)} configured index constituents; {fmtInt(sector.count)} with
-              current data. Sector 1D change {sectorChangeText(sector.change1d, sector.changeSource)}{' '}
-              and 3M return {sectorChangeText(sector.change3m, sector.change3mSource)}
+              current data. Sector 1D change {sectorChangeText(sector.change1d, sector.changeSource)},
+              1W return {sectorChangeText(sector.change1w, sector.change1wSource)} and 3M return{' '}
+              {sectorChangeText(sector.change3m, sector.change3mSource)}
               {approxText
-                ? ' (≈ equal-weight average of member stocks because an official index close was unavailable).'
+                ? ' (≈ equal-weight average of member stocks when an official index close was unavailable).'
                 : ' (official NSE sector index close).'}
-              {' '}Stock 3-month returns compare the latest close with the close on {fmtDate(meta?.return3mBaseDate)},
-              split and bonus adjusted. 52-week highs and lows use unadjusted local prices.
+              {' '}Stock 1W returns compare the latest close with the close on {fmtDate(meta?.return1wBaseDate)}{' '}
+              and 3M returns with the close on {fmtDate(meta?.return3mBaseDate)}, split and bonus
+              adjusted. Sector history uses the current constituent lists across stored sessions.
+              52-week highs and lows use unadjusted local prices.
             </p>
           </div>
         </div>

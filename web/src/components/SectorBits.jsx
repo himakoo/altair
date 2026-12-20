@@ -1,12 +1,19 @@
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import { clampPct, fmtInt, fmtPct, fmtSigned } from '../lib/format.js'
-import { sectorChangeText, sectorChangeTitle } from '../lib/insights.js'
+import {
+  TREND_RULE_TEXT,
+  breadthTrend,
+  sectorBreadthDelta1W,
+  sectorChangeText,
+  sectorChangeTitle,
+} from '../lib/insights.js'
 import { changeTone, levelBarClass, levelTextClass, tone } from '../lib/tone.js'
 
 export const SECTOR_COLUMNS = [
   {
     key: 'name',
     label: 'Sector',
+    shortLabel: 'Sector',
     compactLabel: 'Sector',
     sortLabel: 'Sector',
     align: 'left',
@@ -16,6 +23,7 @@ export const SECTOR_COLUMNS = [
   {
     key: 'change1d',
     label: '1D Change',
+    shortLabel: '1D',
     compactLabel: '1-day change',
     sortLabel: '1D Change',
     align: 'right',
@@ -23,8 +31,19 @@ export const SECTOR_COLUMNS = [
     sortValue: (s) => s.change1d,
   },
   {
+    key: 'change1w',
+    label: '1W Return',
+    shortLabel: '1W',
+    compactLabel: '1-week return',
+    sortLabel: '1W Return',
+    align: 'right',
+    srLabel: '1-week return',
+    sortValue: (s) => s.change1w,
+  },
+  {
     key: 'change3m',
     label: '3M Return',
+    shortLabel: '3M',
     compactLabel: '3-month return',
     sortLabel: '3M Return',
     align: 'right',
@@ -34,6 +53,7 @@ export const SECTOR_COLUMNS = [
   {
     key: 'advances',
     label: 'Advance / Decline',
+    shortLabel: 'A/D',
     compactLabel: 'Adv − Dec',
     sortLabel: 'Net Adv − Dec',
     align: 'left',
@@ -46,6 +66,7 @@ export const SECTOR_COLUMNS = [
   {
     key: 'pct50',
     label: '% Above 50-DMA',
+    shortLabel: '% >50',
     compactLabel: 'Above 50-DMA',
     sortLabel: '% >50-DMA',
     align: 'right',
@@ -53,8 +74,19 @@ export const SECTOR_COLUMNS = [
     sortValue: (s) => s.pct50,
   },
   {
+    key: 'deltaPct50_1w',
+    label: 'Δ % > 50-DMA (1W)',
+    shortLabel: 'Δ50 1W',
+    compactLabel: 'Δ % > 50-DMA (1W)',
+    sortLabel: 'Δ % > 50-DMA (1W)',
+    align: 'right',
+    srLabel: 'one-week change in percent of stocks above 50-DMA (percentage points)',
+    sortValue: (s) => sectorBreadthDelta1W(s),
+  },
+  {
     key: 'pct200',
     label: '% Above 200-DMA',
+    shortLabel: '% >200',
     compactLabel: 'Above 200-DMA',
     sortLabel: '% >200-DMA',
     align: 'right',
@@ -64,6 +96,7 @@ export const SECTOR_COLUMNS = [
   {
     key: 'highlow',
     label: '52W Highs / Lows',
+    shortLabel: '52W H/L',
     compactLabel: 'Net 52W H − L',
     sortLabel: 'Net 52W H − L',
     align: 'right',
@@ -104,8 +137,18 @@ export function directionLabel(column, sortDir) {
 }
 
 export function sectorChangeMeta(sector, kind) {
-  const value = kind === '1d' ? sector.change1d : sector.change3m
-  const source = kind === '1d' ? sector.changeSource : sector.change3mSource
+  let value
+  let source
+  if (kind === '1d') {
+    value = sector.change1d
+    source = sector.changeSource
+  } else if (kind === '1w') {
+    value = sector.change1w
+    source = sector.change1wSource
+  } else {
+    value = sector.change3m
+    source = sector.change3mSource
+  }
   return { value, source, approx: source === 'constituents' }
 }
 
@@ -131,6 +174,37 @@ export function ChangePill({ sector, kind = '1d', size = 'md' }) {
         <Icon size={kind === '1d' ? 11 : 12} strokeWidth={2.6} aria-hidden="true" />
       )}
       {value === null || value === undefined ? '—' : fmtSigned(value, 2, '%')}
+    </span>
+  )
+}
+
+/** Δ % > 50-DMA over five stored sessions, with arrow + signed pp + status word. */
+export function SectorTrendBadge({ sector, size = 'sm' }) {
+  const delta = sectorBreadthDelta1W(sector)
+  const trend = breadthTrend(delta)
+  const styles = tone(trend.tone)
+  const missing = delta === null || delta === undefined
+  const rounded = missing ? null : Number(delta.toFixed(1))
+  const Icon = missing || rounded === 0 ? Minus : rounded > 0 ? ArrowUp : ArrowDown
+  const base =
+    size === 'sm' ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1.5 text-[11px]'
+  const title = missing
+    ? `Change in the share of stocks above their 50-DMA over five stored sessions is unavailable (fewer than six stored sector sessions or a missing reading). ${TREND_RULE_TEXT}`
+    : `Change in the share of stocks above their 50-DMA over five stored sessions (percentage points). ${TREND_RULE_TEXT}`
+  return (
+    <span
+      title={title}
+      className={`inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded-full font-semibold leading-none ${base} ${styles.bg} ${styles.text}`}
+    >
+      <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono">
+        <Icon size={11} strokeWidth={2.6} aria-hidden="true" />
+        {missing ? '—' : `${fmtSigned(rounded, 1)} pp`}
+      </span>
+      {missing ? null : (
+        <span className="whitespace-nowrap font-sans text-[10px] font-semibold opacity-90">
+          · {trend.label}
+        </span>
+      )}
     </span>
   )
 }

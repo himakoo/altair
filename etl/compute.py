@@ -18,12 +18,21 @@ Advances / Declines / Unchanged : close vs. previous close reported by NSE.
 52-week high / low              : today's high is >= the highest high (or
                                   today's low <= the lowest low) of the
                                   previous 252 trading sessions of that stock.
+1-week return                   : stock close vs. the close 5 stored trading sessions
+                                  earlier (the last bar on or before that session),
+                                  adjusted for corporate actions. Sector-level 1-week
+                                  return uses the official sector index close (or the
+                                  equal-weight member average when an index close is
+                                  unavailable).
 1-, 3- and 6-month returns     : stock close vs. the close on the last session
                                   on or before the same calendar date one, three
                                   or six months earlier, adjusted for corporate
                                   actions. Sector-level 3-month return uses the
                                   official sector index close (or the equal-weight
                                   member average when an index close is unavailable).
+Sector history                  : the latest 22 stored sessions of each sector's
+                                  breadth readings, paired with that sector index's
+                                  official close when available.
 Corporate actions               : NSE reports an adjusted previous close on
                                   ex-dates (splits, bonuses). When that
                                   differs from the prior stored close, older
@@ -45,6 +54,8 @@ from datetime import date, datetime, timedelta, timezone
 from definitions import ALL, NIFTY50, NIFTY500, SECTORS
 
 HISTORY_DAYS = 300  # trading days kept in the JSON (covers the 1Y selector + buffer)
+SECTOR_HISTORY_DAYS = 22  # sector breadth history kept in the JSON (covers the 1M window + buffer)
+WEEK_SESSIONS = 5  # 1W = latest session vs the session 5 stored sessions earlier
 IST = timezone(timedelta(hours=5, minutes=30))
 
 UNIVERSE_LABELS = {
@@ -121,6 +132,11 @@ def build_payload(conn) -> dict:
     n_dates = len(dates)
     latest_i = n_dates - 1
     as_of = dates[latest_i]
+
+    # 1-week base session: the session 5 stored sessions before the latest one.
+    # Fewer than 6 stored sessions means there is no 1W comparison yet.
+    gidx_1w = latest_i - WEEK_SESSIONS if n_dates > WEEK_SESSIONS else None
+    base_1w_date = dates[gidx_1w] if gidx_1w is not None else None
 
     # Base sessions for the 1-, 3- and 6-month price returns: last trading day
     # on or before the same calendar date that many months earlier. For
@@ -305,8 +321,12 @@ def build_payload(conn) -> dict:
                 raw_prev = bar["raw_prev"]
                 change_pct = (raw_close / raw_prev - 1.0) * 100.0 if raw_prev else 0.0
                 returns: dict[str, float | None] = {}
-                for label in return_months:
-                    window_gidx = return_gidx[label]
+                for label, window_gidx in (
+                    ("1w", gidx_1w),
+                    ("1m", return_gidx["1m"]),
+                    ("3m", return_gidx["3m"]),
+                    ("6m", return_gidx["6m"]),
+                ):
                     value = None
                     if window_gidx is not None:
                         base_pos = bisect_right(bar_indices, window_gidx) - 1
@@ -319,6 +339,7 @@ def build_payload(conn) -> dict:
                     "symbol": symbol,
                     "close": round(raw_close, 2),
                     "changePct": round(change_pct, 2),
+                    "return1w": returns["1w"],
                     "return1m": returns["1m"],
                     "return3m": returns["3m"],
                     "return6m": returns["6m"],
@@ -472,6 +493,48 @@ def build_payload(conn) -> dict:
             )
             change_3m_source = "constituents"
 
+        # Sector 1-week return: official sector index close vs. its close on the
+        # session 5 stored sessions earlier. Same equal-weight fallback as 3M.
+        base_1w_idx = (
+            index_by_date.get(base_1w_date, {}).get(sector["index_name"])
+            if base_1w_date
+            else None
+        )
+        base_1w_close = base_1w_idx[0] if base_1w_idx else None
+        if idx_day == as_of and idx_close and base_1w_close:
+            change_1w = round((idx_close / base_1w_close - 1.0) * 100.0, 2)
+            change_1w_source = "index"
+        else:
+            member_returns_1w = [
+                d["return1w"] for d in member_details if d["return1w"] is not None
+            ]
+            change_1w = (
+                round(sum(member_returns_1w) / len(member_returns_1w), 2)
+                if member_returns_1w
+                else None
+            )
+            change_1w_source = "constituents"
+
+        # Last 22 stored sessions from the existing breadth series, paired with
+        # the sector index's official close for that date (null when unavailable).
+        # `total` is omitted from sector rows to keep the payload compact.
+        sector_history: list[dict] = []
+        for row in series_for(key)[-SECTOR_HISTORY_DAYS:]:
+            idx_row = index_by_date.get(row["date"], {}).get(sector["index_name"])
+            sector_history.append(
+                {
+                    "date": row["date"],
+                    "adv": row["adv"],
+                    "dec": row["dec"],
+                    "unch": row["unch"],
+                    "highs": row["highs"],
+                    "lows": row["lows"],
+                    "pct50": row["pct50"],
+                    "pct200": row["pct200"],
+                    "indexClose": idx_row[0] if idx_row else None,
+                }
+            )
+
         sectors_out.append(
             {
                 "key": key,
@@ -482,6 +545,8 @@ def build_payload(conn) -> dict:
                 "configuredCount": len(members),
                 "change1d": _round_or_none(change_1d, 2),
                 "changeSource": change_source,
+                "change1w": change_1w,
+                "change1wSource": change_1w_source,
                 "change3m": change_3m,
                 "change3mSource": change_3m_source,
                 "advances": advances,
@@ -492,6 +557,7 @@ def build_payload(conn) -> dict:
                 "highs": acc[key]["highs"][latest_i],
                 "lows": acc[key]["lows"][latest_i],
                 "netHighLow": acc[key]["highs"][latest_i] - acc[key]["lows"][latest_i],
+                "history": sector_history,
                 "stocks": stocks,
             }
         )
@@ -512,6 +578,7 @@ def build_payload(conn) -> dict:
             "priceHistoryStart": dates[0],
             "tradingDaysStored": n_dates,
             "historyDays": HISTORY_DAYS,
+            "return1wBaseDate": base_1w_date,
             "return1mBaseDate": return_base_date["1m"],
             "return3mBaseDate": return3m_base_date,
             "return6mBaseDate": return_base_date["6m"],
@@ -520,6 +587,7 @@ def build_payload(conn) -> dict:
                 "End-of-day data only; refreshed automatically after NSE publishes the daily Bhavcopy.",
                 "Index membership is NSE's current constituent list applied across history.",
                 "Indicators use at least 50 / 200 / 252 trading sessions of history per stock; counts exclude stocks with shorter history.",
+                "1-week figures compare the latest session with the session 5 stored trading sessions earlier (1D = 1 session, 1W = 5 sessions, 1M = 22 sessions); holidays are skipped by stepping through stored sessions.",
             ],
         },
         "benchmark": {

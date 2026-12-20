@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { clampPct, fmtInt, fmtPct, fmtSigned } from '../lib/format.js'
-import { sectorChangeText } from '../lib/insights.js'
-import { levelBarClass, levelTextClass } from '../lib/tone.js'
-import { ChangePill } from './SectorBits.jsx'
+import { breadthTrend, sectorBreadthDelta1W, sectorChangeText } from '../lib/insights.js'
+import { changeTextClass, levelBarClass, levelTextClass } from '../lib/tone.js'
+import { ChangePill, SectorTrendBadge } from './SectorBits.jsx'
 
 function MiniMeter({ label, fullLabel, value }) {
   const has = value !== null && value !== undefined && !Number.isNaN(value)
@@ -31,10 +31,55 @@ function MiniMeter({ label, fullLabel, value }) {
   )
 }
 
+/** Tiny decorative 22-session sparkline of sector 50-DMA participation. */
+function Pct50Spark({ history }) {
+  const points = useMemo(() => {
+    const rows = Array.isArray(history) ? history.slice(-22) : []
+    return rows
+      .map((row) => row?.pct50)
+      .filter((value) => typeof value === 'number' && Number.isFinite(value))
+  }, [history])
+  if (points.length < 2) return null
+  const W = 100
+  const H = 16
+  const padX = 2
+  const padY = 2.5
+  const lo = Math.min(...points)
+  const hi = Math.max(...points)
+  const span = hi - lo || 1
+  const xFor = (i) => padX + (i * (W - padX * 2)) / (points.length - 1)
+  const yFor = (v) => H - padY - ((v - lo) / span) * (H - padY * 2)
+  const d = points
+    .map((v, i) => `${i === 0 ? 'M' : 'L'}${xFor(i).toFixed(1)} ${yFor(v).toFixed(1)}`)
+    .join(' ')
+  const last = points.length - 1
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      className="mt-1 block h-[16px] w-full overflow-visible"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d={d}
+        fill="none"
+        stroke="var(--chart-50)"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle cx={xFor(last)} cy={yFor(points[last])} r="1.8" fill="var(--chart-50)" />
+    </svg>
+  )
+}
+
 /**
  * Phone presentation of sector strength: horizontal three-month return bars
- * with one-day markers on the same zero baseline, plus two participation
- * meters per sector. Selecting a row opens the sector detail sheet.
+ * with one-day markers on the same zero baseline, one-week return and
+ * five-session breadth trend, plus two participation meters per sector.
+ * Selecting a row opens the sector detail sheet.
  */
 export default function SectorPulse({ sectors, onSelect }) {
   const model = useMemo(() => {
@@ -68,7 +113,8 @@ export default function SectorPulse({ sectors, onSelect }) {
           </h3>
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
             Bars diverge from zero and show each sector index’s three-month return. The diamond
-            marks its one-day change on the same scale. Select a sector for every stock.
+            marks its one-day change on the same scale. Each row also shows the one-week return and
+            the five-session change in 50-DMA participation. Select a sector for every stock.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-medium text-muted">
             <span className="inline-flex items-center gap-1.5">
@@ -99,8 +145,17 @@ export default function SectorPulse({ sectors, onSelect }) {
                   ? 'bg-up-fill'
                   : 'bg-down-fill'
             const markerLeft = has1d ? Math.max(2, Math.min(98, pos(sector.change1d))) : null
-            const approx = sector.change3mSource === 'constituents' || sector.changeSource === 'constituents'
-            const aria = `${sector.name}, rank ${index + 1}. ${fmtInt(sector.count)} stocks. Three-month return ${sectorChangeText(sector.change3m, sector.change3mSource)}. One-day change ${sectorChangeText(sector.change1d, sector.changeSource)}. ${sector.pct50 === null || sector.pct50 === undefined ? '' : `${fmtPct(sector.pct50, 1)} above 50-DMA. `}${sector.pct200 === null || sector.pct200 === undefined ? '' : `${fmtPct(sector.pct200, 1)} above 200-DMA. `}Open sector details.`
+            const approx =
+              sector.change3mSource === 'constituents' ||
+              sector.changeSource === 'constituents' ||
+              sector.change1wSource === 'constituents'
+            const delta50 = sectorBreadthDelta1W(sector)
+            const trend50 = breadthTrend(delta50)
+            const oneWeekBreadth =
+              delta50 === null
+                ? 'not available'
+                : `${fmtSigned(delta50, 1)} percentage points, ${trend50.label.toLowerCase()}`
+            const aria = `${sector.name}, rank ${index + 1}. ${fmtInt(sector.count)} stocks. Three-month return ${sectorChangeText(sector.change3m, sector.change3mSource)}. One-week return ${sectorChangeText(sector.change1w, sector.change1wSource)}. One-day change ${sectorChangeText(sector.change1d, sector.changeSource)}. One-week change in 50-DMA participation ${oneWeekBreadth}. ${sector.pct50 === null || sector.pct50 === undefined ? '' : `${fmtPct(sector.pct50, 1)} above 50-DMA. `}${sector.pct200 === null || sector.pct200 === undefined ? '' : `${fmtPct(sector.pct200, 1)} above 200-DMA. `}Open sector details.`
 
             return (
               <li key={sector.key}>
@@ -124,23 +179,32 @@ export default function SectorPulse({ sectors, onSelect }) {
                         </span>
                       </span>
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1.5">
+                    <span className="flex shrink-0 flex-col items-end gap-1">
                       <ChangePill sector={sector} kind="3m" size="sm" />
-                      <span className="whitespace-nowrap font-mono text-[10.5px] leading-none text-muted">
-                        1D{' '}
-                        <span
-                          className={
-                            !has1d || sector.change1d === 0
-                              ? 'text-muted'
-                              : sector.change1d > 0
-                                ? 'text-up'
-                                : 'text-down'
-                          }
-                        >
-                          {sectorChangeText(sector.change1d, sector.changeSource)}
-                        </span>
+                      <span className="whitespace-nowrap font-mono text-[9.5px] uppercase tracking-[0.06em] leading-none text-subtle">
+                        3M return
                       </span>
                     </span>
+                  </span>
+
+                  {/* 1D and 1W returns */}
+                  <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] leading-none text-muted">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <span className="font-medium">1D</span>{' '}
+                      <span className={`font-mono text-[10.5px] ${has1d ? changeTextClass(sector.change1d) : 'text-muted'}`}>
+                        {sectorChangeText(sector.change1d, sector.changeSource)}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <span className="font-medium">1W</span>{' '}
+                      <ChangePill sector={sector} kind="1w" size="sm" />
+                    </span>
+                  </span>
+
+                  {/* 1W breadth trend */}
+                  <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-none text-muted">
+                    <span className="font-medium">Δ 50-DMA · 1W</span>{' '}
+                    <SectorTrendBadge sector={sector} size="sm" />
                   </span>
 
                   {/* Diverging 3M bar with 1D diamond marker */}
@@ -169,7 +233,10 @@ export default function SectorPulse({ sectors, onSelect }) {
                   </span>
 
                   <span className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1">
-                    <MiniMeter label="50-DMA" fullLabel="Share above the 50-day average" value={sector.pct50} />
+                    <span className="block min-w-0">
+                      <MiniMeter label="50-DMA" fullLabel="Share above the 50-day average" value={sector.pct50} />
+                      <Pct50Spark history={sector.history} />
+                    </span>
                     <MiniMeter label="200-DMA" fullLabel="Share above the 200-day average" value={sector.pct200} />
                   </span>
 
@@ -197,9 +264,11 @@ export default function SectorPulse({ sectors, onSelect }) {
         </ol>
 
         <p className="border-t border-line px-4 py-3 text-[11px] leading-relaxed text-subtle">
-          Both bar and diamond share one zero baseline; each spans about ±{scale}%. 1D change and 3M
-          return use official NSE sector index closes, or an equal-weight average of member stocks
-          marked ≈ when an index close was unavailable.
+          Both bar and diamond share one zero baseline; each spans about ±{scale}%. 1D change, 1W
+          return and 3M return use official NSE sector index closes, or an equal-weight average of
+          member stocks marked ≈ when an index close was unavailable. Δ 50-DMA · 1W compares the
+          latest share above the 50-DMA with five stored sessions earlier: ≥ +2.0 pp is
+          Strengthening, ≤ −2.0 pp is Weakening, otherwise Stable. — means unavailable.
         </p>
       </div>
     </div>

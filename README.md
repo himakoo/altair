@@ -4,9 +4,10 @@
 
 Altair is a phone-first, single-page end-of-day dashboard for the Indian stock
 market. It reads one static payload computed from official NSE files and answers
-two evening questions: **how broad was today’s move, and which sectors are really
-participating?** and — on its **Screener** tab — **which stocks are leading over
-1, 3 and 6 months?** It runs for free on GitHub Actions and GitHub Pages.
+three evening questions: **how broad was today’s move, how has breadth moved
+over the past week, and which sectors are really participating?** and — on its
+**Screener** tab — **which stocks are leading over 1, 3 and 6 months?** It runs
+for free on GitHub Actions and GitHub Pages.
 
 New to GitHub? Follow the click-by-click **[SETUP_GUIDE.md](SETUP_GUIDE.md)**.
 
@@ -26,12 +27,13 @@ as switchable universes.
 | Sticky header | **ALTAIR** wordmark drawn as a square-pixel LED matrix, **Dashboard / Screener** view tabs (`#dashboard` / `#screener`, deep-linkable, phone tabs on their own row), session date and light/dark edition toggle (saved per device; follows the system edition until you choose) |
 | Hero | Headline verdict and regime pill (Bullish Breadth · Mixed Breadth · Bearish Breadth · Narrow Rally · Fragile Rebound), **Breadth Compass** with 0–100 participation arcs and regime bands, the calligraphic signature, and a compact benchmark tape with NIFTY 50, NIFTY 500, stock count and session date — kept above the fold on phones |
 | NIFTY 50 daily chart (top of page) | Full-width card directly under the hero, before Today’s tape: the official NIFTY 50 close for the **last 30 stored trading sessions** as a cobalt area chart with evenly spaced date ticks. Headline close, day change in points and percent, 30-session change versus the close before the window, and the window’s highest and lowest closes with dates. Hover, tap or drag for a per-session tooltip (date, close, day change) and open **View daily closes as a table** for all 30 readings, newest first. Sessions without an official index close are skipped (never filled); short or empty history degrades to honest dashes and notes |
-| Today’s tape | Asymmetric instrument grid: **Advance vs Decline** (counts, shares, split bar, A/D ratio, net advances, unchanged) · **% above 50-DMA** (delta, numerator/denominator, 20/80 advisory gauge) · **% above 200-DMA** (delta, 3-zone gauge, long-term regime label) · **52-week highs vs lows** (net H−L and a 10-session diverging sparkline) |
-| Market internals | One **1M / 3M / 6M / 1Y** timeframe control (≈22 / 66 / 126 / 252 stored sessions, default 6M) drives four charts: **Participation trend** (50-DMA and 200-DMA shares with 20/80 bands), **Daily A/D pressure** (net advances bars), **Cumulative A/D line** (zero-based running total) and **52-week highs vs lows** (mirrored bars + net line). Every chart has a custom tooltip (with NIFTY 50 close where relevant), a data-derived takeaway, a text alternative and an expandable data table |
-| Sector strength | Auto-generated factual callouts, then the tracked NSE sectoral indices in three forms: **Sector Map** on tablet/desktop (x = % above 50-DMA, y = 3M return, bubble size = stock count, colour = 1D direction, guides at 50% and 0%, collision-free labels), **Sector Pulse** on phones (ranked horizontal 3M bars with 1D diamond markers and two participation meters), and a **league table** (default 3M return descending; sortable by every column; compact ranked rows on phones/tablets, full `aria-sort` table on desktop). Selecting any sector opens an accessible detail sheet |
-| Sector detail | Summary strip (A/D split, 50-DMA and 200-DMA gauges, 52W highs/lows) followed by every stock in the sector ranked by 3M return — with a diverging 3M bar, symbol, name, latest close, 1D change and compact status marks (`>50`, `>200`, `52H`, `52L`). Opened from the Screener, the selected stock is scrolled into view and marked `Screened`. A missing 3M return is shown as `—`, never filled |
+| Today’s tape | Asymmetric instrument grid with a **Comparison window** control (**1D · 1W · 1M**, default **1W** = 5 stored trading sessions earlier; 1D = 1, 1M = 22) driving one delta badge on every card: **Advance vs Decline** (counts, shares, split bar, A/D ratio, net advances, unchanged, net-advances delta in stocks) · **% above 50-DMA** (delta in percentage points, numerator/denominator, 20/80 advisory gauge) · **% above 200-DMA** (delta in pp, 3-zone gauge, long-term regime label) · **52-week highs vs lows** (net H−L, its delta in stocks, 10-session diverging sparkline). All four cards carry a **10-session sparkline** of the last ten stored sessions (net advances, 50-DMA and 200-DMA as line sparklines; net H−L as diverging bars) |
+| This week in breadth | Directly under the tape cards: the last **6 stored sessions** (the latest session plus its five-session baseline) for All NSE Equities — net advances, % above 50-DMA, % above 200-DMA and net 52W H−L — as a real table on tablet/desktop and stacked mini-cards on phones. Shows each reading’s **Δ 1W** (latest vs five stored sessions earlier; pp for the two percentage metrics, stocks for the two net counts), an overall chip averaging the two pp deltas, a data-derived takeaway, and the **Strengthening / Weakening / Stable** read: Δ ≥ +2.0 pp Strengthening, Δ ≤ −2.0 pp Weakening, otherwise Stable |
+| Market internals | One **1W / 1M / 3M / 6M / 1Y** timeframe control (**1W = 6 stored sessions**, then ≈22 / 66 / 126 / 252 stored sessions, default 6M) drives four charts: **Participation trend** (50-DMA and 200-DMA shares with 20/80 bands), **Daily A/D pressure** (net advances bars), **Cumulative A/D line** (zero-based running total) and **52-week highs vs lows** (mirrored bars + net line). Short windows show a dot on every session (and capped bar widths). Every chart has a custom tooltip (with NIFTY 50 close where relevant), a data-derived takeaway, a text alternative and an expandable data table |
+| Sector strength | Auto-generated factual callouts, then the tracked NSE sectoral indices in three forms: **Sector Map** on tablet/desktop (x = % above 50-DMA, y = 3M return, bubble size = stock count, colour = 1D direction, guides at 50% and 0%, collision-free labels), **Sector Pulse** on phones (ranked horizontal 3M bars with 1D diamond markers, 1D and 1W returns, the Δ 50-DMA · 1W badge, two participation meters and a tiny 22-session 50-DMA sparkline), and a **league table** (default 3M return descending; sortable by every column including **1W Return** and **Δ % > 50-DMA (1W)**; compact ranked rows on phones/tablets, full `aria-sort` table on desktop; nulls always sort last). Selecting any sector opens an accessible detail sheet |
+| Sector detail | Summary strip (A/D split, 50-DMA and 200-DMA gauges with the Δ 50-DMA · 1W read, 52W highs/lows) followed by every stock in the sector ranked by 3M return — with a diverging 3M bar, symbol, name, latest close, 1D change, 1W return, and compact status marks (`>50`, `>200`, `52H`, `52L`). Header pills show 1D, 1W and 3M returns. Opened from the Screener, the selected stock is scrolled into view and marked `Screened`. Missing readings (including 1W returns) are shown as `—`, never filled |
 | Screener (separate tab) | **Top gainers** for **1 month · 3 months · 6 months** among the unique stocks in Altair’s tracked NSE sectoral indices (168 stocks across 11 sector indices at present; a stock in two indices is listed once). Each window has its own base session, a data-derived takeaway (leader, stocks up/down, median return), search by symbol or company, and a sector filter. Ranks are overall for the window and stay fixed while filtering; the top 25 show first with **Show 25 more** up to the full list. Rows show rank, symbol, company, sector, close, 1D change, window return with bar and trend marks; selecting a row opens its sector sheet with that stock highlighted and scrolled into view (filtered by a sector, a stock in two indices opens that sector). Stocks missing the selected window’s return are excluded and counted, never filled |
-| How to read this | Compact topic index and accordion reference (all topics closed by default) covering every metric, regime rules, chart reading, the sector views, methodology and limitations |
+| How to read this | Compact topic index and accordion reference (all topics closed by default) covering every metric, week-over-week breadth (1W = 5 sessions, 1D/1W/1M offsets, the ±2.0 pp Strengthening/Weakening rule), regime rules, chart reading, the sector views, methodology and limitations |
 | Footer | Altair wordmark, calligraphy, data sources, methodology notes, disclaimer, last computed time and stored sessions |
 
 ### Designed for phones first
@@ -78,14 +80,15 @@ comes from official files published by the National Stock Exchange of India:
 | File | Used for |
 | --- | --- |
 | **Bhavcopy (UDiFF)** — `BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` | Daily per-stock series, close, previous close, intraday high/low, turnover |
-| **Index closes** — `ind_close_all_DDMMYYYY.csv` | NIFTY 50 / NIFTY 500 benchmark closes, the NIFTY 50 daily chart (stored per session inside the 300-session history), and each sector index’s official 1D and 3M change |
+| **Index closes** — `ind_close_all_DDMMYYYY.csv` | NIFTY 50 / NIFTY 500 benchmark closes, the NIFTY 50 daily chart (stored per session inside the 300-session history), each sector index’s official 1D, 1W and 3M change, and the official sector index close on each of the 22 stored sector-history sessions |
 | **Index constituent lists** — `ind_<index>list.csv` | Current membership for the tracked sectoral indices |
 
 Derived metrics (advances/declines, 52-week highs/lows, moving-average breadth,
-regime labels, cumulative A/D line, sector aggregates and per-stock 1, 3 and
-6-month returns) are calculated from those files — real figures, not estimates.
-If a reading is missing, the dashboard shows `—` (or leaves the stock out of a
-screener ranking and says so) and never zero-fills it.
+week-over-week changes, regime labels, cumulative A/D line, sector aggregates,
+sector breadth history and per-stock 1W plus 1/3/6-month returns) are calculated
+from those files — real figures, not estimates. If a reading is missing, the
+dashboard shows `—` (or leaves the stock out of a screener ranking and says so)
+and never zero-fills it.
 
 ### Scheduling
 
@@ -113,22 +116,47 @@ history.
   list applied across the stored history. This is consistent but not a
   point-in-time membership reconstruction; index lists can include non-EQ
   members such as REIT or InvIT units.
-- **Corporate actions:** 1D changes and 1M / 3M / 6M returns are adjusted for
-  splits and bonuses using NSE’s previous-close field. 52-week highs/lows and
-  moving averages use unadjusted local prices, consistently through each series.
+- **Corporate actions:** 1D changes and 1W / 1M / 3M / 6M returns are adjusted
+  for splits and bonuses using NSE’s previous-close field. 52-week highs/lows
+  and moving averages use unadjusted local prices, consistently through each
+  series.
+- **1W = five stored trading sessions:** every 1W figure compares the latest
+  session with the session five stored sessions earlier (currently 11 Dec 2026 →
+  18 Dec 2026); holidays are skipped by stepping through stored sessions. The
+  dashboard comparison control uses session offsets: 1D = 1, 1W = 5, 1M = 22
+  sessions (distinct from the Screener’s calendar-month lookbacks). Fewer than
+  six stored sessions, or a missing reading, gives `—` in a neutral state.
+- **Strengthening / weakening:** for the five-session change in % above the
+  50-DMA (or 200-DMA), Δ ≥ +2.0 pp is Strengthening, Δ ≤ −2.0 pp is Weakening,
+  otherwise Stable. The overall chip averages the 50-DMA and 200-DMA deltas with
+  the same ±2.0 pp band.
 - **Warm-up:** a stock enters a 50-DMA / 200-DMA / 52-week metric only after at
   least 50 / 200 / 252 stored sessions. That is why `% above` denominators can be
   smaller than the total stock count.
 - **52-week high/low:** today’s intraday high/low at or beyond the extreme of the
   prior 252 sessions.
-- **Sector 1D change and 3M return:** official sector index closes. If an index
-  close is unavailable, an equal-weight average of member-stock changes is shown
-  with a `≈` marker.
-- **Stock 1M / 3M / 6M returns:** latest adjusted close vs. the adjusted close
-  on the last trading session on or before the same calendar date one, three or
-  six months earlier (e.g. for 18 Dec 2026: 18 Nov 2026, 18 Sep 2026 and
-  18 Jun 2026). Each stock carries `return1m`, `return3m` and `return6m`; the
-  base sessions are stored in `meta.return1mBaseDate`, `return3mBaseDate` and
+- **Sector 1D change, 1W return and 3M return:** official sector index closes
+  (`change1d` / `changeSource`, `change1w` / `change1wSource`, `change3m` /
+  `change3mSource`). The 1W return compares the latest official sector index
+  close with its close on the session five stored sessions earlier
+  (`meta.return1wBaseDate`, null when fewer than six sessions exist). If an index
+  close is unavailable at either end, an equal-weight average of member-stock
+  returns is shown with a `≈` marker and the source is `constituents`.
+- **Sector breadth history:** each sector carries the latest 22 stored sessions
+  from the existing breadth series as `history` rows `{date, adv, dec, unch,
+  highs, lows, pct50, pct200, indexClose}` (`indexClose` is the sector index’s
+  official close for that date, null when unavailable; `total` is omitted to
+  keep the payload compact). Δ % > 50-DMA (1W) compares the latest `pct50` with
+  the row five sessions earlier; fewer than six rows or a missing reading gives
+  `—`. History uses NSE’s current constituent list across stored sessions.
+- **Stock 1W / 1M / 3M / 6M returns:** for 1W, the latest adjusted close vs. the
+  adjusted close at the last bar on or before the session five stored sessions
+  earlier (`return1w`). For 1M / 3M / 6M, the latest adjusted close vs. the
+  adjusted close on the last trading session on or before the same calendar date
+  one, three or six months earlier (e.g. for 18 Dec 2026: 18 Nov 2026,
+  18 Sep 2026 and 18 Jun 2026). Each stock carries `return1w`, `return1m`,
+  `return3m` and `return6m`; the base sessions are stored in
+  `meta.return1wBaseDate`, `return1mBaseDate`, `return3mBaseDate` and
   `return6mBaseDate`. A stock with too little history has `null` for that window
   and shows `—` inside a sector detail; the Screener leaves it out of that
   window’s ranking and reports how many stocks were excluded.
@@ -143,8 +171,14 @@ history.
   close on the session immediately before the 30-session window; if there is no
   earlier stored close, the card shows `—` instead of inventing a baseline.
   Missing index closes are skipped, never interpolated.
-- **History kept for charts:** the latest 300 sessions inside `data.json`; the
-  full history stays in `data/market.db`.
+- **History kept for charts:** the latest 300 universe sessions plus the latest
+  22 sessions per sector inside `data.json`; the full history stays in
+  `data/market.db`.
+- **Payload size:** `web/public/data/data.json` is generated by
+  `etl/update.py` and kept compact (~195 KB at present, hard ceiling 205 KB);
+  optional fields such as `total` inside sector history rows were omitted to
+  stay well under that ceiling. `write_payload` keeps the previous `generatedAt`
+  when nothing else changed.
 
 ---
 
@@ -173,9 +207,9 @@ history.
 │     ├─ lib/ format.js · tone.js · insights.js · hooks.js · screener.js
 │     └─ components/
 │        TopNav · LedWordmark · Hero · BreadthCompass · Calligraphy ·
-│        NiftyChart · InstrumentGrid · SectionHeading · BreadthHistory · SectorStrength ·
-│        SectorCallouts · SectorMap · SectorPulse · SectorTable · SectorDetail ·
-│        SectorBits · Screener · Education · Footer · States
+│        NiftyChart · InstrumentGrid · WeekInBreadth · SectionHeading · BreadthHistory ·
+│        SectorStrength · SectorCallouts · SectorMap · SectorPulse · SectorTable ·
+│        SectorDetail · SectorBits · Screener · Education · Footer · States
 ├─ README.md · SETUP_GUIDE.md
 └─ .gitignore
 ```
