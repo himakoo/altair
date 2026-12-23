@@ -17,7 +17,7 @@ const SOURCES = [
   {
     label: 'NSE Index Constituents',
     href: 'https://www.nseindia.com/market-data/live-equity-market',
-    note: 'Current membership for the tracked sectoral indices',
+    note: 'Current membership and official industry tags for tracked indices and stocks',
   },
 ]
 

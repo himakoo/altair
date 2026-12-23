@@ -30,9 +30,9 @@ as switchable universes.
 | Today’s tape | Asymmetric instrument grid with a **Comparison window** control (**1D · 1W · 1M**, default **1W** = 5 stored trading sessions earlier; 1D = 1, 1M = 22) driving one delta badge on every card: **Advance vs Decline** (counts, shares, split bar, A/D ratio, net advances, unchanged, net-advances delta in stocks) · **% above 50-DMA** (delta in percentage points, numerator/denominator, 20/80 advisory gauge) · **% above 200-DMA** (delta in pp, 3-zone gauge, long-term regime label) · **52-week highs vs lows** (net H−L, its delta in stocks, 10-session diverging sparkline). All four cards carry a **10-session sparkline** of the last ten stored sessions (net advances, 50-DMA and 200-DMA as line sparklines; net H−L as diverging bars) |
 | This week in breadth | Directly under the tape cards: the last **6 stored sessions** (the latest session plus its five-session baseline) for All NSE Equities — net advances, % above 50-DMA, % above 200-DMA and net 52W H−L — as a real table on tablet/desktop and stacked mini-cards on phones. Shows each reading’s **Δ 1W** (latest vs five stored sessions earlier; pp for the two percentage metrics, stocks for the two net counts), an overall chip averaging the two pp deltas, a data-derived takeaway, and the **Strengthening / Weakening / Stable** read: Δ ≥ +2.0 pp Strengthening, Δ ≤ −2.0 pp Weakening, otherwise Stable |
 | Market internals | One **1W / 1M / 3M / 6M / 1Y** timeframe control (**1W = 6 stored sessions**, then ≈22 / 66 / 126 / 252 stored sessions, default 6M) drives four charts: **Participation trend** (50-DMA and 200-DMA shares with 20/80 bands), **Daily A/D pressure** (net advances bars), **Cumulative A/D line** (zero-based running total) and **52-week highs vs lows** (mirrored bars + net line). Short windows show a dot on every session (and capped bar widths). Every chart has a custom tooltip (with NIFTY 50 close where relevant), a data-derived takeaway, a text alternative and an expandable data table |
-| Sector strength | Auto-generated factual callouts, then the tracked NSE sectoral indices in three forms: **Sector Map** on tablet/desktop (x = % above 50-DMA, y = 3M return, bubble size = stock count, colour = 1D direction, guides at 50% and 0%, collision-free labels), **Sector Pulse** on phones (ranked horizontal 3M bars with 1D diamond markers, 1D and 1W returns, the Δ 50-DMA · 1W badge, two participation meters and a tiny 22-session 50-DMA sparkline), and a **league table** (default 3M return descending; sortable by every column including **1W Return** and **Δ % > 50-DMA (1W)**; compact ranked rows on phones/tablets, full `aria-sort` table on desktop; nulls always sort last). Selecting any sector opens an accessible detail sheet |
+| Sector strength | Auto-generated factual callouts, then the **15 tracked NSE sectoral indices** (Bank, IT, Auto, Pharma, FMCG, Metal, Energy, Realty, Infra, PSU Bank, Media, Healthcare, Financial Services, Consumer Durables, Oil & Gas) in three forms: **Sector Map** on tablet/desktop (x = % above 50-DMA, y = 3M return, bubble size = stock count, colour = 1D direction, guides at 50% and 0%, collision-free labels), **Sector Pulse** on phones (ranked horizontal 3M bars with 1D diamond markers, 1D and 1W returns, the Δ 50-DMA · 1W badge, two participation meters and a tiny 22-session 50-DMA sparkline), and a **league table** (default 3M return descending; sortable by every column including **1W Return** and **Δ % > 50-DMA (1W)**; compact ranked rows on phones/tablets, full `aria-sort` table on desktop; nulls always sort last). Selecting any sector opens an accessible detail sheet |
 | Sector detail | Summary strip (A/D split, 50-DMA and 200-DMA gauges with the Δ 50-DMA · 1W read, 52W highs/lows) followed by every stock in the sector ranked by 3M return — with a diverging 3M bar, symbol, name, latest close, 1D change, 1W return, and compact status marks (`>50`, `>200`, `52H`, `52L`). Header pills show 1D, 1W and 3M returns. Opened from the Screener, the selected stock is scrolled into view and marked `Screened`. Missing readings (including 1W returns) are shown as `—`, never filled |
-| Screener (separate tab) | **Top gainers** for **1 month · 3 months · 6 months** among the unique stocks in Altair’s tracked NSE sectoral indices (168 stocks across 11 sector indices at present; a stock in two indices is listed once). Each window has its own base session, a data-derived takeaway (leader, stocks up/down, median return), search by symbol or company, and a sector filter. Ranks are overall for the window and stay fixed while filtering; the top 25 show first with **Show 25 more** up to the full list. Rows show rank, symbol, company, sector, close, 1D change, window return with bar and trend marks; selecting a row opens its sector sheet with that stock highlighted and scrolled into view (filtered by a sector, a stock in two indices opens that sector). Stocks missing the selected window’s return are excluded and counted, never filled |
+| Screener (separate tab) | **Top gainers** for **1 month · 3 months · 6 months** across **every NSE EQ-series stock** (about 2,818 at present, loaded from `data/screener.json`). Each stock carries its 1W/1M/3M/6M returns, close, 1D change, trend marks, official NSE industry tag where published (including Healthcare and Textiles) or **Other / Unclassified**, and its membership in the 15 tracked sector indices. Each window has its own base session, a data-derived takeaway (leader, stocks up/down, median return), search by symbol or company, and an **industry filter**. Ranks are overall for the window and stay fixed while filtering; the top 25 show first with **Show 25 more** up to the full list. Rows show rank, symbol, company, industry, close, 1D change, window return with bar and trend marks; selecting a row that belongs to a tracked sector index opens its sector sheet with that stock highlighted and scrolled into view. Stocks missing the selected window’s return are excluded and counted, never filled |
 | How to read this | Compact topic index and accordion reference (all topics closed by default) covering every metric, week-over-week breadth (1W = 5 sessions, 1D/1W/1M offsets, the ±2.0 pp Strengthening/Weakening rule), regime rules, chart reading, the sector views, methodology and limitations |
 | Footer | Altair wordmark, calligraphy, data sources, methodology notes, disclaimer, last computed time and stored sessions |
 
@@ -81,7 +81,8 @@ comes from official files published by the National Stock Exchange of India:
 | --- | --- |
 | **Bhavcopy (UDiFF)** — `BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` | Daily per-stock series, close, previous close, intraday high/low, turnover |
 | **Index closes** — `ind_close_all_DDMMYYYY.csv` | NIFTY 50 / NIFTY 500 benchmark closes, the NIFTY 50 daily chart (stored per session inside the 300-session history), each sector index’s official 1D, 1W and 3M change, and the official sector index close on each of the 22 stored sector-history sessions |
-| **Index constituent lists** — `ind_<index>list.csv` | Current membership for the tracked sectoral indices |
+| **Index constituent lists** — `ind_<index>list.csv` | Current membership for the tracked sectoral indices; Nifty Total Market + Nifty Microcap 250 files supply official NSE industry tags |
+| **Equity master** — `EQUITY_L.csv` | Company names for every listed NSE symbol (used by the full-universe Screener) |
 
 Derived metrics (advances/declines, 52-week highs/lows, moving-average breadth,
 week-over-week changes, regime labels, cumulative A/D line, sector aggregates,
@@ -160,11 +161,14 @@ history.
   `return6mBaseDate`. A stock with too little history has `null` for that window
   and shows `—` inside a sector detail; the Screener leaves it out of that
   window’s ranking and reports how many stocks were excluded.
-- **Screener universe and ranking:** the Screener ranks the unique stocks found
-  in the tracked sectoral-index constituent lists, not all NSE equities (the
-  2,803-stock EQ universe has breadth aggregates only). Ties are ordered by
-  symbol; ranks are computed across every stock with a reading for the selected
-  window and do not change when a search or sector filter is applied.
+- **Screener universe and ranking:** the Screener ranks **every NSE EQ-series
+  stock** (the same universe as All NSE Equities) from `data/screener.json`;
+  sector membership still follows the 15 tracked sectoral-index constituent
+  lists, while industry labels use official NSE industry tags where published
+  (Nifty Total Market, Nifty Microcap 250 and sectoral index lists) and
+  **Other / Unclassified** otherwise — never guessed. Ties are ordered by symbol;
+  ranks are computed across every stock with a reading for the selected window
+  and do not change when a search or industry filter is applied.
 - **NIFTY 50 daily chart:** plots the last 30 stored sessions that carry an
   official NIFTY 50 close (the `nifty` field on `universes.all.history`, which
   keeps 300 sessions). The 30-session change compares the latest close with the
@@ -174,11 +178,13 @@ history.
 - **History kept for charts:** the latest 300 universe sessions plus the latest
   22 sessions per sector inside `data.json`; the full history stays in
   `data/market.db`.
-- **Payload size:** `web/public/data/data.json` is generated by
-  `etl/update.py` and kept compact (~195 KB at present, hard ceiling 205 KB);
-  optional fields such as `total` inside sector history rows were omitted to
-  stay well under that ceiling. `write_payload` keeps the previous `generatedAt`
-  when nothing else changed.
+- **Payload size:** `web/public/data/data.json` (dashboard/universe/sector
+  aggregates, no per-stock lists) is kept compact (~160 KB at present, hard
+  ceiling 205 KB); `web/public/data/screener.json` holds the stock-level rows
+  for all NSE EQ stocks (~740 KB at present) and is fetched only when the
+  Screener tab or a sector detail dialog needs it. Optional fields such as
+  `total` inside sector history rows were omitted. `write_payload` keeps the
+  previous `generatedAt` for each file when nothing else changed.
 
 ---
 
@@ -200,7 +206,7 @@ history.
 │  │  ├─ manifest.webmanifest                # Altair PWA metadata
 │  │  ├─ altair-tagline.svg                  # outlined calligraphy lockup
 │  │  ├─ fonts/                              # self-hosted WOFF2 files + licenses
-│  │  └─ data/data.json                      # generated dashboard payload
+│  │  └─ data/data.json · screener.json     # generated dashboard + full-universe stock payloads
 │  └─ src/
 │     ├─ App.jsx · main.jsx · index.css
 │     ├─ assets/altair-tagline.svg

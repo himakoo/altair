@@ -164,12 +164,15 @@ That is all the configuration needed — no secrets or environment variables.
      1-week return and status marks. Swipe the sheet down or press Close /
      Escape to dismiss.
    - **Screener tab — top gainers:** choose **1 month · 3 months · 6 months** at
-     the top. A short takeaway names the leader and how many stocks rose or
-     fell; search by symbol or company, or filter by sector. The top 25 stocks
-     show first — tap **Show 25 more** for the next 25 until all are listed.
-     **Tap any stock** to open its sector sheet, scrolled to that stock and
-     marked **Screened**. Stocks without enough price history for the chosen
-     window are left out of the ranking and the count says how many.
+     the top. It ranks **every NSE EQ stock** (about 2,818), not just index
+     members. A short takeaway names the leader and how many stocks rose or
+     fell; search by symbol or company, or filter by **NSE industry** (including
+     Healthcare, Textiles and Other / Unclassified). The top 25 stocks show
+     first — tap **Show 25 more** for the next 25 until all are listed. Tapping
+     a stock that belongs to one of Altair’s 15 tracked sector indices opens its
+     sector sheet, scrolled to that stock and marked **Screened**. Stocks
+     without enough price history for the chosen window are left out of the
+     ranking and the count says how many.
    - **How to read this** keeps every definition, methodology note and the
      disclaimer one tap away.
 
@@ -188,10 +191,13 @@ That is all the configuration needed — no secrets or environment variables.
 - **No new data is ever typed in by hand** — everything is fetched from official
   NSE files. That includes the 1-week, 1-month, 3-month and 6-month stock
   returns, sector 1W returns and sector breadth history, which are recomputed on
-  every update. New fields such as `return1w`, `change1w`, `change1wSource`,
-  sector `history` and `meta.return1wBaseDate` are added to the generated
-  payload without changing existing values; the dashboard data file stays under
-  its 205 KB ceiling.
+  every update. The dashboard payload (`data.json`, ~160 KB) keeps universe and
+  15-sector aggregates; the full stock list (`screener.json`, all ~2,818 EQ
+  stocks with returns, marks, official industry tags and sector membership) is
+  generated alongside it and loaded only by the Screener or a sector detail
+  sheet. Sector strength now covers 15 official NSE sectoral indices (adds
+  Healthcare, Financial Services, Consumer Durables and Oil & Gas); stocks
+  without an official industry tag are grouped as Other / Unclassified.
 - The first run commits the database file (`data/market.db`) and the dashboard
   data file (`web/public/data/data.json`) to your repository; you will see a
   commit named *“chore: update NSE market breadth data”*. Later runs only create
@@ -249,10 +255,10 @@ If you cannot install GitHub Desktop, you can use GitHub’s website instead:
   is your chosen light/dark edition).
 - **Free forever:** GitHub Actions minutes and GitHub Pages hosting are free for
   public repositories, and the data comes from NSE’s public archive files.
-- **Data volume:** the database is about 24 MB and grows roughly 50 KB per trading
+- **Data volume:** the database is about 25 MB and grows roughly 50 KB per trading
   day — far inside GitHub’s limits. The generated dashboard payload
-  (`web/public/data/data.json`) is about 190–195 KB (hard ceiling 205 KB); the
-  1W, comparison-window and sector-history fields were added without changing
-  existing values, apart from `generatedAt` and the new `meta` note/base date.
+  (`web/public/data/data.json`) is about 160 KB (hard ceiling 205 KB) and
+  `web/public/data/screener.json` (every NSE EQ stock) is about 740 KB, served
+  with gzip by GitHub Pages. Both files are committed back by the workflow.
 - **Not investment advice:** Altair is a personal educational dashboard. See the
   disclaimer at the bottom of the page and in `README.md`.

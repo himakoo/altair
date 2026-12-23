@@ -31,12 +31,13 @@ from pathlib import Path
 
 import compute
 import nse
-from definitions import SECTORS, UDIFF_START_DATE, UNIVERSES
+from definitions import INDUSTRY_FILES, OTHER_INDUSTRY, SECTORS, UDIFF_START_DATE, UNIVERSES
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "market.db"
 OUT_JSON = ROOT / "web" / "public" / "data" / "data.json"
+OUT_SCREENER = ROOT / "web" / "public" / "data" / "screener.json"
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -68,6 +69,11 @@ CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS securities (
+    symbol   TEXT PRIMARY KEY,
+    company  TEXT,
+    industry TEXT
+);
 """
 
 
@@ -79,8 +85,8 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     # Only write the header when needed: an unconditional PRAGMA user_version
     # bumps SQLite's change counter every run and would dirty the git file.
-    if conn.execute("PRAGMA user_version").fetchone()[0] != 2:
-        conn.execute("PRAGMA user_version = 2")
+    if conn.execute("PRAGMA user_version").fetchone()[0] != 3:
+        conn.execute("PRAGMA user_version = 3")
     return conn
 
 
@@ -123,12 +129,19 @@ def refresh_constituents(conn: sqlite3.Connection, force: bool = False) -> None:
     ok = 0
     changed = 0
     failed: list[str] = []
+    company_by_symbol: dict[str, str] = {}
+    industry_by_symbol: dict[str, str] = {}
     for key, file_key in lists:
         try:
             members = nse.fetch_constituents(file_key)
         except Exception as exc:  # noqa: BLE001 - keep the previous list on failure
             failed.append(f"{key} ({exc})")
             continue
+        for sym, company, industry in members:
+            if company:
+                company_by_symbol.setdefault(sym, company)
+            if industry:
+                industry_by_symbol.setdefault(sym, industry)
         stored = [
             (row[0], row[1] or "", row[2] or "")
             for row in conn.execute(
@@ -160,6 +173,60 @@ def refresh_constituents(conn: sqlite3.Connection, force: bool = False) -> None:
             raise RuntimeError("Could not download any NSE index constituent list.")
     else:
         print(f"[constituents] checked {ok} index lists ({changed} updated)")
+    refresh_securities(conn, company_by_symbol, industry_by_symbol)
+
+
+def refresh_securities(
+    conn: sqlite3.Connection,
+    company_by_symbol: dict[str, str],
+    industry_by_symbol: dict[str, str],
+) -> None:
+    """Store company names and official NSE industry tags for every stock."""
+    try:
+        master = nse.fetch_equity_list()
+        print(f"[securities] equity master: {len(master)} symbols")
+    except Exception as exc:  # noqa: BLE001 - keep stored names on failure
+        master = []
+        print(f"[securities] equity master unavailable ({exc}); keeping stored names")
+    for item in INDUSTRY_FILES:
+        try:
+            members = nse.fetch_constituents(item["file"])
+        except Exception as exc:  # noqa: BLE001 - industry tags stay partial
+            print(f"[securities] {item['key']} unavailable ({exc})")
+            continue
+        for sym, company, industry in members:
+            if company:
+                company_by_symbol.setdefault(sym, company)
+            if industry:
+                industry_by_symbol.setdefault(sym, industry)
+    for sym, company in master:
+        company_by_symbol.setdefault(sym, company)
+
+    existing = {
+        row[0]: (row[1] or "", row[2] or "")
+        for row in conn.execute("SELECT symbol, company, industry FROM securities")
+    }
+    symbols = sorted(set(company_by_symbol) | set(existing))
+    rows = []
+    for sym in symbols:
+        prev_company, prev_industry = existing.get(sym, ("", ""))
+        company = company_by_symbol.get(sym) or prev_company or sym
+        industry = industry_by_symbol.get(sym) or prev_industry or OTHER_INDUSTRY
+        rows.append((sym, company, industry))
+    old_norm = sorted((sym, c, i) for sym, (c, i) in existing.items())
+    if old_norm == sorted(rows):
+        return
+    conn.execute("BEGIN")
+    try:
+        conn.execute("DELETE FROM securities")
+        conn.executemany(
+            "INSERT INTO securities (symbol, company, industry) VALUES (?, ?, ?)", rows
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    print(f"[securities] stored {len(rows)} symbols")
 
 
 def tracked_index_symbols(conn: sqlite3.Connection) -> frozenset[str]:
@@ -323,40 +390,40 @@ def update_prices(conn: sqlite3.Connection, today: date, args) -> dict:
 # Entry point
 # ---------------------------------------------------------------------------
 
-def write_payload(conn: sqlite3.Connection) -> dict:
-    """Build data.json, keeping the previous generatedAt when nothing changed.
-
-    Without this every run (even on a holiday or before NSE publishes) would
-    change only the "last computed" timestamp, forcing a pointless data commit
-    and page redeploy.
-    """
-    payload = compute.build_payload(conn)
+def _write_doc(path: Path, doc: dict) -> None:
+    """Write one JSON payload, keeping its previous generatedAt when unchanged."""
     previous = None
-    if OUT_JSON.exists():
+    if path.exists():
         try:
-            previous = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+            previous = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             previous = None
     if isinstance(previous, dict):
         old_cmp = json.loads(json.dumps(previous))
-        new_cmp = json.loads(json.dumps(payload))
+        new_cmp = json.loads(json.dumps(doc))
         old_meta = old_cmp.get("meta") if isinstance(old_cmp.get("meta"), dict) else {}
         new_meta = new_cmp.get("meta") if isinstance(new_cmp.get("meta"), dict) else {}
         old_generated = old_meta.pop("generatedAt", None)
         new_meta.pop("generatedAt", None)
         if old_generated and old_cmp == new_cmp:
-            payload["meta"]["generatedAt"] = old_generated
-
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+            doc["meta"]["generatedAt"] = old_generated
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False)
     try:
-        unchanged = OUT_JSON.read_text(encoding="utf-8") == text
+        unchanged = path.read_text(encoding="utf-8") == text
     except OSError:
         unchanged = False
     if not unchanged:
-        tmp = OUT_JSON.with_suffix(".json.tmp")
+        tmp = path.with_suffix(".json.tmp")
         tmp.write_text(text, encoding="utf-8")
-        tmp.replace(OUT_JSON)
+        tmp.replace(path)
+
+
+def write_payload(conn: sqlite3.Connection) -> dict:
+    """Build data.json and screener.json, keeping generatedAt when unchanged."""
+    payload, screener = compute.build_payloads(conn)
+    _write_doc(OUT_JSON, payload)
+    _write_doc(OUT_SCREENER, screener)
     return payload
 
 

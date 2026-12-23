@@ -77,16 +77,23 @@ function buildLabelPlacement(nodes, bounds) {
     const th = 14
     const { cx, cy, r } = node
     const gap = r + 7
-    const candidates = [
-      { x: cx + gap, y: cy - th / 2 + 0.5, anchor: 'start' },
-      { x: cx - gap - tw, y: cy - th / 2 + 0.5, anchor: 'start' },
-      { x: cx - tw / 2, y: cy - r - 6 - th, anchor: 'start' },
-      { x: cx - tw / 2, y: cy + r + 6, anchor: 'start' },
-      { x: cx + r * 0.72 + 3, y: cy - r * 0.72 - th - 1, anchor: 'start' },
-      { x: cx - r * 0.72 - 3 - tw, y: cy - r * 0.72 - th - 1, anchor: 'start' },
-      { x: cx + r * 0.72 + 3, y: cy + r * 0.72 + 1, anchor: 'start' },
-      { x: cx - r * 0.72 - 3 - tw, y: cy + r * 0.72 + 1, anchor: 'start' },
+    const directions = [
+      [1, 0], [-1, 0], [0.72, -0.72], [-0.72, -0.72],
+      [0.72, 0.72], [-0.72, 0.72], [0, -1], [0, 1],
     ]
+    const candidates = []
+    for (const extra of [0, 10, 22, 36, 52, 70]) {
+      for (const [ux, uy] of directions) {
+        const dist = gap + extra
+        const px = cx + ux * dist
+        const py = cy + uy * dist
+        candidates.push({
+          x: ux > 0 ? px : ux < 0 ? px - tw : px - tw / 2,
+          y: uy > 0 ? py : uy < 0 ? py - th : py - th / 2,
+          anchor: 'start',
+        })
+      }
+    }
 
     let best = null
     let bestPenalty = Infinity

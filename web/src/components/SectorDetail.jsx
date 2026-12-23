@@ -183,7 +183,15 @@ function DetailHighLow({ sector }) {
 
 /* --------------------------------- Dialog --------------------------------- */
 
-export default function SectorDetail({ sector, meta, onClose, focusSymbol = null }) {
+export default function SectorDetail({
+  sector,
+  meta,
+  onClose,
+  focusSymbol = null,
+  screener = null,
+  screenerError = null,
+  loadScreener = null,
+}) {
   const panelRef = useRef(null)
   const closeRef = useRef(null)
   const scrollRef = useRef(null)
@@ -191,8 +199,15 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
+  useEffect(() => {
+    if (!screener && loadScreener) loadScreener()
+  }, [screener, loadScreener])
+
   const stocks = useMemo(() => {
-    const list = [...(sector.stocks ?? [])]
+    if (!screener || !Array.isArray(screener.stocks)) return []
+    const list = screener.stocks.filter(
+      (stock) => Array.isArray(stock.sectors) && stock.sectors.includes(sector.key),
+    )
     list.sort((a, b) => {
       const va = a.return3m
       const vb = b.return3m
@@ -202,7 +217,8 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
       return a.symbol.localeCompare(b.symbol)
     })
     return list
-  }, [sector])
+  }, [sector, screener])
+  const stockCount = screener ? stocks.length : sector.configuredCount ?? 0
 
   const maxAbs = useMemo(() => {
     const nums = stocks
@@ -302,7 +318,7 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
       highlightRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
     }, 180)
     return () => window.clearTimeout(timer)
-  }, [highlightSymbol, sector.key])
+  }, [highlightSymbol, sector.key, stocks])
 
   const rangeLabel =
     meta?.return3mBaseDate && meta?.asOf
@@ -330,7 +346,7 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
         className="sheet-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-canvas text-ink shadow-[var(--shadow-float)] outline-none lg:h-full lg:max-h-none lg:w-[min(780px,94vw)] lg:rounded-l-[30px] lg:rounded-tr-none"
       >
         <p id="sector-dialog-desc" className="sr-only">
-          {sector.name}: summary of participation, and all {fmtInt(stocks.length)} stocks ranked by
+          {sector.name}: summary of participation, and all {fmtInt(stockCount)} stocks ranked by
           three-month return.
           {highlightSymbol ? ` ${highlightSymbol} is highlighted from the screener.` : ''} Press
           Escape to close.
@@ -345,7 +361,7 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
         <div className="flex flex-none items-start justify-between gap-3 border-b border-line px-5 pb-4 pt-2 sm:px-7 lg:px-8 lg:pb-5 lg:pt-6">
           <div className="min-w-0">
             <p className="font-mono text-[10px] font-medium tracking-[0.08em] text-subtle">
-              SECTOR DETAIL · {fmtInt(stocks.length)} STOCKS
+              SECTOR DETAIL · {fmtInt(stockCount)} STOCKS
             </p>
             <h2
               id="sector-dialog-title"
@@ -419,7 +435,7 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
             <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
               <div className="min-w-0">
                 <h3 className="font-display text-[22px] font-bold leading-none tracking-[-0.025em] text-ink sm:text-[24px]">
-                  All {fmtInt(stocks.length)} stocks
+                  All {fmtInt(stockCount)} stocks
                 </h3>
                 <p className="mt-2 text-[12px] leading-relaxed text-muted">
                   Ranked by 3-month return, highest first · {rangeLabel}
@@ -456,7 +472,17 @@ export default function SectorDetail({ sector, meta, onClose, focusSymbol = null
               </p>
             </div>
 
-            {stocks.length === 0 ? (
+            {!screener ? (
+              <p
+                role="status"
+                aria-busy={!screenerError}
+                className="mt-4 rounded-2xl border border-line bg-surface px-4 py-6 text-center text-[13px] text-muted"
+              >
+                {screenerError
+                  ? `Couldn’t load the stock list (${screenerError}).`
+                  : 'Loading stocks…'}
+              </p>
+            ) : stocks.length === 0 ? (
               <p className="mt-4 rounded-2xl border border-line bg-surface px-4 py-6 text-center text-[13px] text-muted">
                 No stocks are listed for this sector in the current data.
               </p>

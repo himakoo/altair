@@ -47,11 +47,12 @@ from __future__ import annotations
 import calendar
 import gzip
 import json
+import sqlite3
 from bisect import bisect_right
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
 
-from definitions import ALL, NIFTY50, NIFTY500, SECTORS
+from definitions import ALL, NIFTY50, NIFTY500, OTHER_INDUSTRY, SECTORS
 
 HISTORY_DAYS = 300  # trading days kept in the JSON (covers the 1Y selector + buffer)
 SECTOR_HISTORY_DAYS = 22  # sector breadth history kept in the JSON (covers the 1M window + buffer)
@@ -124,7 +125,8 @@ def shift_calendar_months(day: date, months: int) -> date:
 # Core engine
 # ---------------------------------------------------------------------------
 
-def build_payload(conn) -> dict:
+def build_payloads(conn) -> tuple[dict, dict]:
+    """Return (dashboard data.json payload, full-universe screener.json payload)."""
     dates = [row[0] for row in conn.execute("SELECT DISTINCT date FROM prices ORDER BY date")]
     if not dates:
         raise RuntimeError("prices table is empty - run the data update first")
@@ -178,6 +180,13 @@ def build_payload(conn) -> dict:
     ):
         universe_members.setdefault(universe, []).append((symbol, company, industry))
 
+    security_info: dict[str, tuple[str, str]] = {}
+    try:
+        for sym, company, industry in conn.execute("SELECT symbol, company, industry FROM securities"):
+            security_info[sym] = (company or sym, industry or OTHER_INDUSTRY)
+    except sqlite3.OperationalError:
+        pass
+
     symbol_info: dict[str, tuple[str, str]] = {}
     symbol_groups: dict[str, set[str]] = defaultdict(set)
     sector_keys = {s["key"] for s in SECTORS}
@@ -202,13 +211,15 @@ def build_payload(conn) -> dict:
     }
 
     latest_detail: dict[str, dict] = {}
+    latest_is_eq: dict[str, bool] = {}
     template_rows: list[dict] = []
 
-    # Which tracked sector index (if any) each symbol belongs to.
-    symbol_sector: dict[str, str] = {}
+    # Every tracked sector index each symbol belongs to (in display order).
+    symbol_sectors: dict[str, list[str]] = defaultdict(list)
     for sector in SECTORS:
         for sym, _, _ in universe_members.get(sector["key"], []):
-            symbol_sector.setdefault(sym, sector["name"])
+            if sector["key"] not in symbol_sectors[sym]:
+                symbol_sectors[sym].append(sector["key"])
 
     # ---- per-symbol pass: rolling averages and 52-week extremes ------------------
     for symbol, rows in by_symbol.items():
@@ -335,6 +346,7 @@ def build_payload(conn) -> dict:
                                 (bar["close"] / bars[base_pos]["close"] - 1.0) * 100.0, 2
                             )
                     returns[label] = value
+                latest_is_eq[symbol] = bool(bar["is_eq"])
                 latest_detail[symbol] = {
                     "symbol": symbol,
                     "close": round(raw_close, 2),
@@ -452,27 +464,6 @@ def build_payload(conn) -> dict:
                     sum(d["changePct"] for d in member_details) / len(member_details), 2
                 )
 
-        def enrich(detail: dict) -> dict:
-            company, industry = symbol_info.get(detail["symbol"], (detail["symbol"], ""))
-            return {
-                **detail,
-                "name": company,
-                "industry": industry,
-            }
-
-        enriched = [enrich(d) for d in member_details]
-        # Every stock in the sector, ranked by 3-month return (best first).
-        # Stocks without three months of history (or missing the base session)
-        # sink to the bottom in symbol order.
-        stocks = sorted(
-            enriched,
-            key=lambda d: (
-                d["return3m"] is None,
-                -(d["return3m"] if d["return3m"] is not None else 0.0),
-                d["symbol"],
-            ),
-        )
-
         # Sector 3-month return: official sector index close vs. its close on
         # the base session. If the index close is missing at either end (for
         # example a newly launched index), fall back to the equal-weight mean
@@ -558,7 +549,6 @@ def build_payload(conn) -> dict:
                 "lows": acc[key]["lows"][latest_i],
                 "netHighLow": acc[key]["highs"][latest_i] - acc[key]["lows"][latest_i],
                 "history": sector_history,
-                "stocks": stocks,
             }
         )
 
@@ -569,7 +559,61 @@ def build_payload(conn) -> dict:
 
     generated_at = datetime.now(IST).isoformat(timespec="seconds")
 
-    return {
+    # Stock-level dataset for the Screener and sector detail dialogs: every
+    # NSE EQ-series stock plus any tracked-index member (even non-EQ units).
+    screener_stocks: list[dict] = []
+    for sym in sorted(latest_detail):
+        detail = latest_detail[sym]
+        member_sectors = list(symbol_sectors.get(sym, []))
+        if not latest_is_eq.get(sym) and not member_sectors:
+            continue
+        fallback_name, fallback_industry = symbol_info.get(sym, (sym, ""))
+        sec_name, sec_industry = security_info.get(sym, (None, None))
+        screener_stocks.append(
+            {
+                "symbol": sym,
+                "name": sec_name or fallback_name or sym,
+                "industry": sec_industry or fallback_industry or OTHER_INDUSTRY,
+                "sectors": member_sectors,
+                "close": detail["close"],
+                "changePct": detail["changePct"],
+                "return1w": detail["return1w"],
+                "return1m": detail["return1m"],
+                "return3m": detail["return3m"],
+                "return6m": detail["return6m"],
+                "above50": detail["above50"],
+                "above200": detail["above200"],
+                "high52": detail["high52"],
+                "low52": detail["low52"],
+            }
+        )
+    industries = sorted(
+        {s["industry"] for s in screener_stocks if s["industry"] != OTHER_INDUSTRY}
+    )
+    if any(s["industry"] == OTHER_INDUSTRY for s in screener_stocks):
+        industries.append(OTHER_INDUSTRY)
+    screener_payload = {
+        "schemaVersion": 1,
+        "meta": {
+            "asOf": as_of,
+            "generatedAt": generated_at,
+            "return1wBaseDate": base_1w_date,
+            "return1mBaseDate": return_base_date["1m"],
+            "return3mBaseDate": return3m_base_date,
+            "return6mBaseDate": return_base_date["6m"],
+            "stockCount": len(screener_stocks),
+            "trackedSectors": len(sectors_out),
+            "industryCount": len(industries),
+            "notes": [
+                "Every NSE EQ-series stock is included; sector membership follows NSE's tracked sectoral index constituent lists.",
+                "Industry tags come from the NSE Nifty Total Market and Nifty Microcap 250 constituent lists (and sectoral index lists); stocks without an official tag are grouped as Other / Unclassified.",
+            ],
+        },
+        "industries": industries,
+        "stocks": screener_stocks,
+    }
+
+    payload = {
         "schemaVersion": 1,
         "meta": {
             "asOf": as_of,
@@ -588,6 +632,7 @@ def build_payload(conn) -> dict:
                 "Index membership is NSE's current constituent list applied across history.",
                 "Indicators use at least 50 / 200 / 252 trading sessions of history per stock; counts exclude stocks with shorter history.",
                 "1-week figures compare the latest session with the session 5 stored trading sessions earlier (1D = 1 session, 1W = 5 sessions, 1M = 22 sessions); holidays are skipped by stepping through stored sessions.",
+                "Stock-level lists for every NSE EQ stock live in data/screener.json; data.json keeps universe and sector-index aggregates.",
             ],
         },
         "benchmark": {
@@ -597,3 +642,8 @@ def build_payload(conn) -> dict:
         "universes": universes,
         "sectors": sectors_out,
     }
+    return payload, screener_payload
+
+
+def build_payload(conn) -> dict:
+    return build_payloads(conn)[0]

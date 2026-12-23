@@ -350,10 +350,14 @@ const ITEMS = [
     body: (
       <>
         <p>
-          Altair tracks the <strong>core NSE sectoral indices</strong>: NIFTY Bank, NIFTY IT,
-          NIFTY Auto, NIFTY Pharma, NIFTY FMCG, NIFTY Metal, NIFTY Energy, NIFTY Realty, NIFTY
-          Infra, NIFTY PSU Bank and NIFTY Media. The sector views combine official sector index
-          closes with breadth computed from each index’s current members.
+          Altair tracks <strong>15 NSE sectoral indices with official constituent lists</strong>:
+          NIFTY Bank, NIFTY IT, NIFTY Auto, NIFTY Pharma, NIFTY FMCG, NIFTY Metal, NIFTY Energy,
+          NIFTY Realty, NIFTY Infra, NIFTY PSU Bank, NIFTY Media, NIFTY Healthcare, NIFTY
+          Financial Services, NIFTY Consumer Durables and NIFTY Oil &amp; Gas. The sector views
+          combine official sector index closes with breadth computed from each index’s current
+          members. The Screener covers every NSE EQ-series stock, not only index members, and labels
+          stocks with official NSE industry tags where published (including Healthcare and
+          Textiles); unclassified stocks are grouped as <em>Other / Unclassified</em>.
         </p>
         <ul>
           <li>
@@ -423,15 +427,27 @@ const ITEMS = [
           <li>
             <strong>Sources (all official NSE):</strong> daily end-of-day Bhavcopy in UDiFF format
             (trade dates, prices, highs and lows), the daily <code>ind_close_all</code> index close
-            file (NIFTY 50 and NIFTY 500 benchmarks plus sector index closes), and NSE’s published
-            index constituent lists for the tracked sectoral indices.
+            file (NIFTY 50 and NIFTY 500 benchmarks plus sector index closes), NSE’s published
+            index constituent lists for the tracked sectoral indices, the Nifty Total Market and
+            Nifty Microcap 250 constituent files (official industry tags), and the NSE equity
+            master file (<code>EQUITY_L.csv</code>, company names).
           </li>
           <li>
             <strong>Universe:</strong> Altair reports <strong>All NSE Equities</strong> only — every
             stock trading in the NSE EQ series, one line per symbol (if a symbol appears in more
-            than one series, the most liquid line is kept). Index benchmarks (NIFTY 50, NIFTY 500)
-            are shown in the hero tape and chart tooltips for context; they are not breadth
-            universes.
+            than one series, the most liquid line is kept). Both the market breadth scan and the
+            Screener cover <strong>every NSE EQ-series stock</strong>; the Screener’s stock-level
+            dataset lives in <code>data/screener.json</code> so the dashboard payload stays compact.
+            Index benchmarks (NIFTY 50, NIFTY 500) are shown in the hero tape and chart tooltips for
+            context; they are not breadth universes.
+          </li>
+          <li>
+            <strong>Sectors and industries:</strong> Sector strength uses the 15 tracked NSE
+            sectoral indices listed above. Each stock in <code>screener.json</code> carries its
+            membership in those indices and an official NSE industry tag where the bulk archive
+            lists publish one (Nifty Total Market / Nifty Microcap 250 / sectoral index lists);
+            stocks without an official tag are grouped as <em>Other / Unclassified</em> rather than
+            guessed.
           </li>
           <li>
             <strong>History window:</strong> NSE’s UDiFF Bhavcopy format begins on 8 July 2024, so

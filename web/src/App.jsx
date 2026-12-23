@@ -15,6 +15,7 @@ import WeekInBreadth from './components/WeekInBreadth.jsx'
 // the build by Vite (web/public/data -> dist/data). The BASE_URL-relative path
 // works under any sub-path, including https://<user>.github.io/<repo>/.
 const DATA_URL = `${import.meta.env.BASE_URL}data/data.json`
+const SCREENER_URL = `${import.meta.env.BASE_URL}data/screener.json`
 const THEME_KEY = 'altair-theme'
 const THEME_COLOR = { light: '#f2f2ee', dark: '#07090e' }
 
@@ -47,6 +48,9 @@ export default function App() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const [screener, setScreener] = useState(null)
+  const [screenerError, setScreenerError] = useState(null)
+  const screenerRequest = useRef(null)
   const [view, setView] = useState(readInitialView)
   const [pendingAnchor, setPendingAnchor] = useState(null)
   const initialTheme = useRef(null)
@@ -140,6 +144,30 @@ export default function App() {
     }
   }, [attempt])
 
+  /* Stock-level screener.json is fetched only when the Screener tab or a sector
+     detail dialog needs it, so the dashboard payload stays small. */
+  const loadScreener = useCallback(() => {
+    if (screenerRequest.current) return screenerRequest.current
+    setScreenerError(null)
+    const request = fetch(SCREENER_URL, { cache: 'no-store' })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json()
+      })
+      .then((json) => {
+        if (!json || !Array.isArray(json.stocks)) throw new Error('unexpected data format')
+        setScreener(json)
+        return json
+      })
+      .catch((err) => {
+        setScreenerError(err?.message || String(err))
+        screenerRequest.current = null
+        return null
+      })
+    screenerRequest.current = request
+    return request
+  }, [])
+
   const toggleTheme = useCallback(() => {
     const next = theme === 'dark' ? 'light' : 'dark'
     hasOverride.current = true
@@ -206,7 +234,13 @@ export default function App() {
           <>
             <span id="dashboard" hidden />
             <span id="learn-title" hidden />
-            <Screener sectors={data.sectors} meta={data.meta} />
+            <Screener
+              sectors={data.sectors}
+              meta={data.meta}
+              screener={screener}
+              screenerError={screenerError}
+              loadScreener={loadScreener}
+            />
           </>
         ) : (
           <div id="dashboard">
@@ -223,6 +257,9 @@ export default function App() {
                 meta={data.meta}
                 current={active.current}
                 benchmark={data.benchmark}
+                screener={screener}
+                screenerError={screenerError}
+                loadScreener={loadScreener}
               />
               <Education meta={data.meta} />
             </div>

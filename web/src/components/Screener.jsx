@@ -30,9 +30,25 @@ function plural(count, one, many) {
   return count === 1 ? one : many
 }
 
-export default function Screener({ sectors, meta }) {
+export default function Screener({ sectors, meta, screener, screenerError, loadScreener }) {
   const sectorList = useMemo(() => (Array.isArray(sectors) ? sectors : []), [sectors])
-  const universe = useMemo(() => buildUniverse(sectorList), [sectorList])
+  const universe = useMemo(
+    () => buildUniverse(sectorList, screener?.stocks ?? null),
+    [sectorList, screener],
+  )
+  const industries = useMemo(() => {
+    if (Array.isArray(screener?.industries) && screener.industries.length > 0) {
+      return screener.industries
+    }
+    const set = new Set(universe.map((stock) => stock.industryLabel))
+    const list = Array.from(set).filter((name) => name !== 'Other / Unclassified').sort()
+    if (set.has('Other / Unclassified')) list.push('Other / Unclassified')
+    return list
+  }, [screener, universe])
+
+  useEffect(() => {
+    if (!screener && loadScreener) loadScreener()
+  }, [screener, loadScreener])
 
   const [windowKey, setWindowKey] = useState(DEFAULT_WINDOW)
   const [query, setQuery] = useState('')
@@ -60,7 +76,7 @@ export default function Screener({ sectors, meta }) {
   const filtered = useMemo(() => {
     if (!trimmed && sectorFilter === 'all') return ranked
     return ranked.filter((stock) => {
-      if (sectorFilter !== 'all' && !stock.sectorKeys.includes(sectorFilter)) return false
+      if (sectorFilter !== 'all' && stock.industryLabel !== sectorFilter) return false
       if (!trimmed) return true
       return (
         stock.symbol.toLowerCase().includes(trimmed) ||
@@ -135,10 +151,8 @@ export default function Screener({ sectors, meta }) {
   }
 
   const openStock = (stock) => {
-    const sectorKey =
-      sectorFilter !== 'all' && stock.sectorKeys.includes(sectorFilter)
-        ? sectorFilter
-        : stock.sectorKey
+    const sectorKey = stock.sectorKeys[0] ?? null
+    if (!sectorKey) return
     setSelected({ sectorKey, symbol: stock.symbol })
   }
 
@@ -148,6 +162,53 @@ export default function Screener({ sectors, meta }) {
 
   const baseDate = meta?.[win.baseKey]
   const asOf = meta?.asOf
+
+  if (!screener) {
+    return (
+      <>
+        <section
+          id="screener"
+          className="relative overflow-hidden bg-panel-strong text-on-strong"
+          aria-labelledby="screener-title"
+        >
+          <div className="led-field pointer-events-none absolute inset-0" aria-hidden="true" />
+          <div className="shell relative pb-4 pt-5 sm:pb-8 sm:pt-9">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-on-strong-muted">
+              Screener · All NSE equities
+            </p>
+            <h1
+              id="screener-title"
+              className="mt-2 font-display text-[clamp(36px,9vw,58px)] font-bold leading-[0.92] tracking-[-0.04em] text-on-strong"
+            >
+              Top gainers.
+            </h1>
+          </div>
+        </section>
+        <div className="shell pb-4 pt-5 sm:pt-8">
+          <div
+            role="status"
+            aria-busy={!screenerError}
+            className="rounded-[20px] border border-line bg-surface px-4 py-5 text-[13px] leading-relaxed text-muted shadow-[var(--shadow-soft)]"
+          >
+            {screenerError ? (
+              <>
+                <p>Couldn’t load the full NSE stock list ({screenerError}).</p>
+                <button
+                  type="button"
+                  onClick={() => loadScreener?.()}
+                  className="press mt-3 inline-flex h-11 items-center rounded-full border border-line bg-surface px-5 text-[12.5px] font-semibold text-ink hover:bg-surface-2"
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <p>Loading all NSE stocks…</p>
+            )}
+          </div>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
@@ -159,7 +220,7 @@ export default function Screener({ sectors, meta }) {
         <div className="led-field pointer-events-none absolute inset-0" aria-hidden="true" />
         <div className="shell relative pb-4 pt-5 sm:pb-8 sm:pt-9">
           <p className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-on-strong-muted">
-            Screener · NSE sector constituents
+            Screener · All NSE equities
           </p>
           <div className="mt-2 flex flex-col gap-4 sm:mt-2.5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
             <div className="min-w-0">
@@ -170,8 +231,8 @@ export default function Screener({ sectors, meta }) {
                 Top gainers.
               </h1>
               <p className="mt-2.5 max-w-[56ch] text-[12.5px] leading-relaxed text-on-strong-muted sm:mt-3 sm:text-[13px]">
-                Top gainers across Altair’s tracked NSE sectoral indices by price return over 1, 3
-                and 6 months.
+                Top gainers across every NSE EQ-series stock by price return over 1, 3 and 6
+                months, with official NSE industry labels.
               </p>
             </div>
             <dl className="grid shrink-0 grid-cols-3 gap-x-5 gap-y-1 sm:gap-x-7">
@@ -353,17 +414,17 @@ export default function Screener({ sectors, meta }) {
               ) : null}
             </label>
 
-            <label className="relative block sm:w-[214px]">
-              <span className="sr-only">Filter by sector</span>
+            <label className="relative block sm:w-[248px]">
+              <span className="sr-only">Filter by sector or industry</span>
               <select
                 value={sectorFilter}
                 onChange={onSectorChange}
                 className="h-11 w-full appearance-none rounded-full border border-line bg-surface pl-4 pr-9 text-[12.5px] font-medium text-ink shadow-[var(--shadow-soft)]"
               >
                 <option value="all">All sectors</option>
-                {sectorList.map((sector) => (
-                  <option key={sector.key} value={sector.key}>
-                    {sector.name}
+                {industries.map((industry) => (
+                  <option key={industry} value={industry}>
+                    {industry}
                   </option>
                 ))}
               </select>
@@ -427,34 +488,40 @@ export default function Screener({ sectors, meta }) {
                         : stock.value < 0
                           ? 'bg-down-fill'
                           : 'bg-flat-fill'
-                    const detailKey =
-                      sectorFilter !== 'all' && stock.sectorKeys.includes(sectorFilter)
-                        ? sectorFilter
-                        : stock.sectorKey
+                    const clickable = stock.sectorKeys.length > 0
+                    const detailKey = stock.sectorKey
                     const detailSector = sectorList.find((sector) => sector.key === detailKey)
                     const detailName = detailSector?.name || stock.sectorName
-                    // When a sector filter is active, a stock that sits in two
-                    // indices shows the filtered sector, matching the sheet it opens.
-                    const sectorLabel = sectorShortName(detailName)
+                    const sectorLabel = sectorShortName(stock.industryLabel)
                     const dayText =
                       typeof stock.changePct === 'number' && Number.isFinite(stock.changePct)
                         ? fmtSigned(stock.changePct, 2, '%')
                         : 'not available'
-                    const aria = `Rank ${stock.rank} of ${summary.total}: ${stock.symbol}, ${
+                    const sectorText = detailName
+                      ? `${detailName}${stock.sectorNames.length > 1 ? ` (${stock.industryLabel})` : ''}`
+                      : stock.industryLabel
+                    const aria = `Rank ${fmtInt(stock.rank)} of ${fmtInt(summary.total)}: ${stock.symbol}, ${
                       stock.name || 'company name unavailable'
-                    }. ${stock.sectorNames.join(' and ')}. ${win.label} return ${fmtSigned(
+                    }. ${sectorText}. ${win.label} return ${fmtSigned(
                       stock.value,
                       2,
                       '%',
-                    )}, close ${closeText(stock.close)}, one-day change ${dayText}. Open ${detailName} details.`
+                    )}, close ${closeText(stock.close)}, one-day change ${dayText}. ${
+                      clickable ? `Open ${detailName} details.` : `NSE industry ${stock.industryLabel}.`
+                    }`
 
                     return (
                       <li key={stock.symbol}>
                         <button
                           type="button"
+                          disabled={!clickable}
                           onClick={() => openStock(stock)}
                           aria-label={aria}
-                          className={`group/row press grid w-full ${ROW_GRID} items-center px-3 py-3 text-left hover:bg-surface-2 active:bg-surface-2 focus-visible:-outline-offset-2 sm:px-4 lg:py-3.5`}
+                          className={`grid w-full ${ROW_GRID} items-center px-3 py-3 text-left sm:px-4 lg:py-3.5 ${
+                            clickable
+                              ? 'group/row press hover:bg-surface-2 active:bg-surface-2 focus-visible:-outline-offset-2'
+                              : 'cursor-default'
+                          }`}
                         >
                           <span className="flex items-center justify-start" aria-hidden="true">
                             {stock.rank <= 3 ? (
@@ -497,7 +564,11 @@ export default function Screener({ sectors, meta }) {
                           <span className="hidden min-w-0 md:block" aria-hidden="true">
                             <span
                               className="inline-flex max-w-full items-center rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[10.5px] font-medium leading-none text-muted"
-                              title={stock.sectorNames.join(' · ')}
+                              title={
+                                stock.sectorNames.length > 0
+                                  ? `${stock.industryLabel} · ${stock.sectorNames.join(' · ')}`
+                                  : stock.industryLabel
+                              }
                             >
                               <span className="truncate">{sectorLabel}</span>
                             </span>
@@ -535,12 +606,16 @@ export default function Screener({ sectors, meta }) {
                             <StockMarks stock={stock} />
                           </span>
 
-                          <ChevronRight
-                            size={15}
-                            strokeWidth={2.2}
-                            className="hidden text-subtle transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-cobalt md:block"
-                            aria-hidden="true"
-                          />
+                          {clickable ? (
+                            <ChevronRight
+                              size={15}
+                              strokeWidth={2.2}
+                              className="hidden text-subtle transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-cobalt md:block"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span className="hidden md:block" aria-hidden="true" />
+                          )}
                         </button>
                       </li>
                     )
@@ -610,14 +685,16 @@ export default function Screener({ sectors, meta }) {
           )}
 
           <p className="mt-6 max-w-[92ch] text-[11px] leading-relaxed text-subtle">
-            Rankings cover the {fmtInt(universe.length)} unique stocks in Altair’s{' '}
-            {fmtInt(sectorList.length)} tracked NSE sectoral indices; a stock that belongs to two
-            indices is listed once. {win.label.charAt(0).toUpperCase() + win.label.slice(1)} return
-            compares the latest close with the close on the base session, {fmtDate(baseDate)} — the
-            last trading day on or before the same calendar date {win.months}{' '}
-            {plural(win.months, 'month', 'months')} earlier — adjusted for splits and bonuses. Stocks
-            without a reading for the selected window are not ranked and no value is estimated.
-            Select a stock to open its sector sheet.
+            Rankings cover all {fmtInt(universe.length)} NSE EQ-series stocks (data/screener.json).
+            Sector labels use NSE’s official industry tags where published (Nifty Total Market,
+            Nifty Microcap 250 and sectoral index lists); stocks without a tag are grouped as
+            Other / Unclassified. Sector sheets open for members of Altair’s{' '}
+            {fmtInt(sectorList.length)} tracked NSE sectoral indices. {win.label.charAt(0).toUpperCase() + win.label.slice(1)}{' '}
+            return compares the latest close with the close on the base session,{' '}
+            {fmtDate(baseDate)} — the last trading day on or before the same calendar date{' '}
+            {win.months} {plural(win.months, 'month', 'months')} earlier — adjusted for splits and
+            bonuses. Stocks without a reading for the selected window are not ranked and no value is
+            estimated.
           </p>
         </div>
       </div>
@@ -628,6 +705,9 @@ export default function Screener({ sectors, meta }) {
           meta={meta}
           onClose={() => setSelected(null)}
           focusSymbol={selected.symbol}
+          screener={screener}
+          screenerError={screenerError}
+          loadScreener={loadScreener}
         />
       ) : null}
     </>

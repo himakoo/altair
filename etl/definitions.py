@@ -33,7 +33,21 @@ SECTORS = [
     {"key": "infra", "name": "NIFTY Infra", "index_name": "NIFTY INFRA", "source_name": "Nifty Infrastructure", "file": "niftyinfra"},
     {"key": "psubank", "name": "NIFTY PSU Bank", "index_name": "NIFTY PSU BANK", "source_name": "Nifty PSU Bank", "file": "niftypsubank"},
     {"key": "media", "name": "NIFTY Media", "index_name": "NIFTY MEDIA", "source_name": "Nifty Media", "file": "niftymedia"},
+    {"key": "healthcare", "name": "NIFTY Healthcare", "index_name": "NIFTY HEALTHCARE", "source_name": "Nifty Healthcare Index", "file": "niftyhealthcare"},
+    {"key": "finance", "name": "NIFTY Financial Services", "index_name": "NIFTY FINANCIAL SERVICES", "source_name": "Nifty Financial Services", "file": "niftyfinance"},
+    {"key": "consumerdurables", "name": "NIFTY Consumer Durables", "index_name": "NIFTY CONSUMER DURABLES", "source_name": "Nifty Consumer Durables", "file": "niftyconsumerdurables"},
+    {"key": "oilgas", "name": "NIFTY Oil & Gas", "index_name": "NIFTY OIL & GAS", "source_name": "Nifty Oil & Gas", "file": "niftyoilgas"},
 ]
+
+# NSE index constituent files that carry the official Industry tag for stocks.
+# Nifty Total Market covers the top ~750 companies and Nifty Microcap 250 adds
+# the next tier; together they classify roughly a thousand stocks. Every other
+# EQ stock is reported as "Other / Unclassified" rather than guessed.
+INDUSTRY_FILES = [
+    {"key": "niftytotalmarket", "file": "niftytotalmarket_list"},
+    {"key": "niftymicrocap250", "file": "niftymicrocap250_list"},
+]
+OTHER_INDUSTRY = "Other / Unclassified"
 
 # Canonical index names we keep from NSE's daily "all indices" close file.
 BENCHMARK_NAMES = {

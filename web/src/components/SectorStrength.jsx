@@ -7,7 +7,15 @@ import SectorMap from './SectorMap.jsx'
 import SectorPulse from './SectorPulse.jsx'
 import SectorTable from './SectorTable.jsx'
 
-export default function SectorStrength({ sectors, meta, current, benchmark }) {
+export default function SectorStrength({
+  sectors,
+  meta,
+  current,
+  benchmark,
+  screener = null,
+  screenerError = null,
+  loadScreener = null,
+}) {
   const list = useMemo(() => (Array.isArray(sectors) ? sectors : []), [sectors])
   const [sortKey, setSortKey] = useState(DEFAULT_SORT_KEY)
   const [sortDir, setSortDir] = useState('desc')
@@ -70,7 +78,14 @@ export default function SectorStrength({ sectors, meta, current, benchmark }) {
       />
 
       {selected ? (
-        <SectorDetail sector={selected} meta={meta} onClose={closeSector} />
+        <SectorDetail
+          sector={selected}
+          meta={meta}
+          onClose={closeSector}
+          screener={screener}
+          screenerError={screenerError}
+          loadScreener={loadScreener}
+        />
       ) : null}
     </section>
   )

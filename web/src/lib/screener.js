@@ -65,9 +65,30 @@ function isFiniteNumber(value) {
  * PSU Bank index) appear once: the first sector in payload order is the
  * primary home, and `sectorKeys` keeps every membership for filtering.
  */
-export function buildUniverse(sectors) {
+export function buildUniverse(sectors, stocks = null) {
+  const sectorList = Array.isArray(sectors) ? sectors : []
+  if (Array.isArray(stocks)) {
+    const byKey = new Map(sectorList.map((sector) => [sector.key, sector]))
+    return stocks
+      .filter((stock) => stock && stock.symbol)
+      .map((stock) => {
+        const sectorKeys = (Array.isArray(stock.sectors) ? stock.sectors : []).filter((key) =>
+          byKey.has(key),
+        )
+        const sectorNames = sectorKeys.map((key) => byKey.get(key).name)
+        return {
+          ...stock,
+          industryLabel: stock.industry || 'Other / Unclassified',
+          sectorKey: sectorKeys[0] ?? null,
+          sectorName: sectorNames[0] ?? null,
+          sectorKeys,
+          sectorNames,
+        }
+      })
+  }
+
   const bySymbol = new Map()
-  for (const sector of Array.isArray(sectors) ? sectors : []) {
+  for (const sector of sectorList) {
     if (!sector) continue
     for (const stock of Array.isArray(sector.stocks) ? sector.stocks : []) {
       if (!stock || !stock.symbol) continue
@@ -75,6 +96,7 @@ export function buildUniverse(sectors) {
       if (!existing) {
         bySymbol.set(stock.symbol, {
           ...stock,
+          industryLabel: stock.industry || 'Other / Unclassified',
           sectorKey: sector.key,
           sectorName: sector.name,
           sectorKeys: [sector.key],
