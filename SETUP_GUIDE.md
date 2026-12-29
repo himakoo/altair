@@ -164,7 +164,7 @@ That is all the configuration needed — no secrets or environment variables.
      1-week return and status marks. Swipe the sheet down or press Close /
      Escape to dismiss.
    - **Screener tab — top gainers:** choose **1 month · 3 months · 6 months** at
-     the top. It ranks **every NSE EQ stock** (about 2,818), not just index
+     the top. It ranks **every NSE EQ stock** (about 2,830), not just index
      members. A short takeaway names the leader and how many stocks rose or
      fell; search by symbol or company, or filter by **NSE industry** (including
      Healthcare, Textiles and Other / Unclassified). The top 25 stocks show
@@ -182,27 +182,30 @@ That is all the configuration needed — no secrets or environment variables.
 
 - Every weekday at **7:15 pm** and again at **9:15 pm IST**, GitHub runs the
   workflow `update-and-deploy` on its own servers.
-- It downloads the new NSE end-of-day files, updates statistics, saves the new
-  data back into your repository, rebuilds the page and republishes it.
+- It downloads the new NSE and BSE end-of-day files, updates statistics, saves
+  the new data back into your repository, rebuilds the page and republishes it.
   A normal run takes about 1–2 minutes.
-- **NSE holidays / late publication:** if there is no new file, the workflow
-  simply keeps the last available session — the site continues to show the
-  latest trading day. The 9:15 pm run is the safety net for late files.
+- **Holidays / late publication:** if there is no new file, the workflow simply
+  keeps the last available session — the site continues to show the latest
+  trading day. The 9:15 pm run is the safety net for late files; a missing BSE
+  file is retried on later runs.
 - **No new data is ever typed in by hand** — everything is fetched from official
-  NSE files. That includes the 1-week, 1-month, 3-month and 6-month stock
-  returns, sector 1W returns and sector breadth history, which are recomputed on
-  every update. The dashboard payload (`data.json`, ~160 KB) keeps universe and
-  15-sector aggregates; the full stock list (`screener.json`, all ~2,818 EQ
-  stocks with returns, marks, official industry tags and sector membership) is
-  generated alongside it and loaded only by the Screener or a sector detail
-  sheet. Sector strength now covers 15 official NSE sectoral indices (adds
-  Healthcare, Financial Services, Consumer Durables and Oil & Gas); stocks
-  without an official industry tag are grouped as Other / Unclassified.
-- The first run commits the database file (`data/market.db`) and the dashboard
-  data file (`web/public/data/data.json`) to your repository; you will see a
-  commit named *“chore: update NSE market breadth data”*. Later runs only create
-  a new commit on days when NSE actually published new data or changed an index
-  constituent list.
+  NSE and BSE files. The dashboard has two switchable universes: **All India
+  Equities** (NSE EQ companies plus BSE mainboard regular-settlement companies
+  not listed on NSE, one company per ISIN; SME and trade-to-trade scrips
+  excluded) and **All NSE Equities** (the original NSE EQ series). That includes
+  the 1-week, 1-month, 3-month and 6-month stock returns, sector 1W returns and
+  sector breadth history, which are recomputed on every update. The dashboard
+  payload (`data.json`, ~176 KB) keeps both universe histories and 15-sector
+  aggregates; the full NSE stock list (`screener.json`, all ~2,830 EQ lines with
+  returns, marks, official industry tags and sector membership) is generated
+  alongside it and loaded only by the Screener or a sector detail sheet. Sector
+  strength covers 15 official NSE sectoral indices; stocks without an official
+  industry tag are grouped as Other / Unclassified.
+- The first run commits the database file (`data/market.db`) and the data files
+  to your repository; you will see a commit named *“chore: update NSE market
+  breadth data”*. Later runs only create a new commit on days when the exchanges
+  actually published new data or changed an index constituent list.
 
 ### Manual refresh (if you ever want it right now)
 
@@ -236,10 +239,11 @@ If you cannot install GitHub Desktop, you can use GitHub’s website instead:
 2. In File Explorer open the Altair project folder, then drag these items into the
    browser’s upload area: the folders **`.github`**, **`etl`**, **`web`** and the
    files **`.gitignore`**, **`README.md`**, **`SETUP_GUIDE.md`**.
-3. Also drag **`data`** if you can — but skip **`data/market.db`** if GitHub
-   rejects it (it is about 24 MB, right below the 25 MB web-upload limit). The
-   first workflow run will fetch the full history and create the database
-   automatically in a couple of minutes.
+3. Also drag **`data`** if you can — but skip **`data/market.db`** (it is about
+   38 MB, above GitHub's 25 MB web-upload limit). The first workflow run will
+   fetch the full NSE and BSE history and create the database automatically in a
+   few minutes. If you have Git installed, committing the database with Git
+   avoids the upload limit and skips that first full backfill.
    - Never upload `web/node_modules` (it has thousands of files and is not
      needed). `web/dist` is also unnecessary.
 4. Type a short commit message such as `Initial Altair dashboard` and click
@@ -252,13 +256,14 @@ If you cannot install GitHub Desktop, you can use GitHub’s website instead:
 - **Public means visible:** the repository and the site are public to anyone who
   has the link. Nothing secret is stored in it. The site is unlisted (no custom
   domain, no promotion, no analytics or cookies; the only browser storage used
-  is your chosen light/dark edition).
+  is your chosen light/dark edition and breadth universe).
 - **Free forever:** GitHub Actions minutes and GitHub Pages hosting are free for
-  public repositories, and the data comes from NSE’s public archive files.
-- **Data volume:** the database is about 25 MB and grows roughly 50 KB per trading
+  public repositories, and the data comes from NSE’s and BSE’s public archive
+  files.
+- **Data volume:** the database is about 38 MB and grows roughly 65 KB per trading
   day — far inside GitHub’s limits. The generated dashboard payload
-  (`web/public/data/data.json`) is about 160 KB (hard ceiling 205 KB) and
-  `web/public/data/screener.json` (every NSE EQ stock) is about 740 KB, served
+  (`web/public/data/data.json`) is about 176 KB (hard ceiling 205 KB) and
+  `web/public/data/screener.json` (every NSE EQ line) is about 745 KB, served
   with gzip by GitHub Pages. Both files are committed back by the workflow.
 - **Not investment advice:** Altair is a personal educational dashboard. See the
   disclaimer at the bottom of the page and in `README.md`.

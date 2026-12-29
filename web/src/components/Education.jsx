@@ -200,11 +200,12 @@ const ITEMS = [
     icon: Compass,
     title: 'Reading the regime label',
     summary: 'A quick headline summary that combines the 50-DMA and 200-DMA readings.',
-    body: (
+    body: (meta) => (
       <>
         <p>
-          The regime label in the hero summarises where <strong>All NSE Equities</strong> stands
-          today. It is derived from the 50-DMA and 200-DMA participation readings:
+          The regime label in the hero summarises where the active breadth universe —{' '}
+          <strong>{meta?.universeLabel || 'All NSE Equities'}</strong> — stands today. It is
+          derived from the 50-DMA and 200-DMA participation readings:
         </p>
         <div className="overflow-x-auto scroll-slim">
           <table>
@@ -425,21 +426,26 @@ const ITEMS = [
       <>
         <ul>
           <li>
-            <strong>Sources (all official NSE):</strong> daily end-of-day Bhavcopy in UDiFF format
-            (trade dates, prices, highs and lows), the daily <code>ind_close_all</code> index close
-            file (NIFTY 50 and NIFTY 500 benchmarks plus sector index closes), NSE’s published
-            index constituent lists for the tracked sectoral indices, the Nifty Total Market and
-            Nifty Microcap 250 constituent files (official industry tags), and the NSE equity
-            master file (<code>EQUITY_L.csv</code>, company names).
+            <strong>Sources (all official NSE and BSE):</strong> daily end-of-day Bhavcopy in UDiFF
+            format from NSE and BSE (trade dates, prices, highs and lows), the daily{' '}
+            <code>ind_close_all</code> index close file (NIFTY 50 and NIFTY 500 benchmarks plus
+            sector index closes), NSE’s published index constituent lists for the tracked sectoral
+            indices, the Nifty Total Market and Nifty Microcap 250 constituent files (official
+            industry tags), and the NSE equity master file (<code>EQUITY_L.csv</code>, company
+            names and ISINs).
           </li>
           <li>
-            <strong>Universe:</strong> Altair reports <strong>All NSE Equities</strong> only — every
-            stock trading in the NSE EQ series, one line per symbol (if a symbol appears in more
-            than one series, the most liquid line is kept). Both the market breadth scan and the
-            Screener cover <strong>every NSE EQ-series stock</strong>; the Screener’s stock-level
-            dataset lives in <code>data/screener.json</code> so the dashboard payload stays compact.
-            Index benchmarks (NIFTY 50, NIFTY 500) are shown in the hero tape and chart tooltips for
-            context; they are not breadth universes.
+            <strong>Universes:</strong> Altair reports two breadth universes; use the switch in
+            the hero to change the active one. <strong>All India Equities</strong> combines every
+            NSE EQ-series company with BSE mainboard regular-settlement companies not listed on
+            NSE (BSE groups A, B and X), one company per ISIN. Dual-listed companies use NSE
+            prices; BSE-only companies use BSE prices. SME platforms, trade-to-trade scrips and
+            fund/trust lines are excluded. <strong>All NSE Equities</strong> is every line in the
+            NSE EQ series, one line per symbol, including ETFs and funds. Both breadth universes
+            are computed from the stored history; the Screener covers every NSE EQ-series line and
+            its stock-level dataset lives in <code>data/screener.json</code> so the dashboard
+            payload stays compact. Index benchmarks (NIFTY 50, NIFTY 500) are shown in the hero
+            tape and chart tooltips for context; they are not breadth universes.
           </li>
           <li>
             <strong>Sectors and industries:</strong> Sector strength uses the 15 tracked NSE
@@ -452,19 +458,21 @@ const ITEMS = [
           <li>
             <strong>History window:</strong> NSE’s UDiFF Bhavcopy format begins on 8 July 2024, so
             that is the earliest session the updater can backfill. The site fetches the latest
-            computed payload, and charts use up to the latest 300 stored sessions.
+            computed payload, and charts use up to the latest 253 stored sessions (enough for the
+            1-year view).
           </li>
           <li>
-            <strong>What counts:</strong> end-of-day closes are from the EQ series. Sector
-            aggregates use NSE’s <em>current</em> constituent list for each sectoral index across
-            the available history; those lists can include non-EQ members such as REIT or InvIT
-            units. This avoids survivorship gaps in the archives but is not a point-in-time
-            membership record.
+            <strong>What counts:</strong> end-of-day closes come from the NSE EQ series, or from
+            BSE groups A, B and X for BSE-only companies in All India Equities. Sector aggregates
+            use NSE’s <em>current</em> constituent list for each sectoral index across the
+            available history; those lists can include non-EQ members such as REIT or InvIT units.
+            This avoids survivorship gaps in the archives but is not a point-in-time membership
+            record. BSE-only companies have no NSE sector-index membership.
           </li>
           <li>
             <strong>Price changes:</strong> one-day changes, 1-week returns and 3-month returns are
-            corporate-action adjusted for splits and bonuses using NSE’s previous-close field.
-            52-week highs and lows and moving averages use unadjusted local highs, lows and closes,
+            corporate-action adjusted for splits and bonuses using the exchange’s previous-close
+            field. 52-week highs and lows and moving averages use adjusted highs, lows and closes,
             consistently across each series.
           </li>
           <li>
@@ -527,17 +535,19 @@ const ITEMS = [
             investment research, a recommendation, or a solicitation to buy or sell any security.
           </li>
           <li>
-            Data is supplied by NSE and may be delayed, revised, incomplete or temporarily
+            Data is supplied by NSE and BSE and may be delayed, revised, incomplete or temporarily
             unavailable. Breadth indicators describe the past; they do not predict future returns.
           </li>
           <li>
-            End-of-day files are refreshed automatically on weekday evenings after NSE publishes
-            them. On exchange holidays or when NSE publishes late, Altair simply keeps showing the
-            latest completed session.
+            End-of-day files are refreshed automatically on weekday evenings after the exchanges
+            publish them. On exchange holidays, or when a file is published late, Altair keeps
+            showing the latest completed session; BSE-only companies are counted only on sessions
+            where their BSE file is available.
           </li>
           <li>
-            The data is fetched from public NSE archive endpoints by an automated script; Altair is
-            not affiliated with or endorsed by the National Stock Exchange of India.
+            The data is fetched from public NSE and BSE archive endpoints by an automated script;
+            Altair is not affiliated with or endorsed by the National Stock Exchange of India or
+            BSE Ltd.
           </li>
           <li>
             The calligraphic signature is an outlined vector drawing based on Aref Ruqaa Ink (SIL
@@ -549,13 +559,14 @@ const ITEMS = [
   },
 ]
 
-export default function Education({ meta }) {
+export default function Education({ meta, label }) {
   const [open, setOpen] = useState(null)
   const panelRefs = useRef({})
   const liveMeta = {
     tradingDaysStored: meta?.tradingDaysStored ?? 0,
     priceHistoryStart: meta?.priceHistoryStart ?? null,
     asOf: meta?.asOf ?? null,
+    universeLabel: label ?? null,
   }
 
   const jumpTo = useCallback((id) => {

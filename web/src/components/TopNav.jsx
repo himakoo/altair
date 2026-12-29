@@ -55,7 +55,7 @@ export default function TopNav({ asOf, theme, onToggleTheme, view = 'dashboard' 
         <div className="flex items-center gap-[8px] justify-self-end sm:gap-[14px]">
           <p
             className="flex items-baseline gap-[6px] whitespace-nowrap text-[11.5px] leading-none text-muted"
-            title="Latest NSE end-of-day trading session in the dataset"
+            title="Latest end-of-day trading session in the dataset"
           >
             <span className="hidden sm:inline">Data as of</span>
             <span className="sm:hidden">As of</span>

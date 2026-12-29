@@ -68,7 +68,7 @@ function formatLatest(value, pct = false) {
   return pct ? fmtPct(value, 1) : fmtSigned(value, 0)
 }
 
-export default function WeekInBreadth({ history, meta }) {
+export default function WeekInBreadth({ history, meta, label = 'All NSE Equities' }) {
   const strip = useMemo(() => getWeekStrip(history), [history])
   const { rows, delta, trend50, trend200, averageDelta, overall } = strip
   const rangeLabel =
@@ -133,7 +133,7 @@ export default function WeekInBreadth({ history, meta }) {
       <SectionHeading
         id="week-title"
         title="This week in breadth"
-        description="The last six stored sessions for All NSE Equities — one week plus its baseline — with the five-session change on each reading."
+        description={`The last six stored sessions for ${label} — one week plus its baseline — with the five-session change on each reading.`}
       />
 
       {rows.length === 0 ? (
@@ -199,7 +199,7 @@ export default function WeekInBreadth({ history, meta }) {
           <div className="hidden border-t border-line sm:block">
             <table className="w-full border-collapse text-left text-[12px]">
               <caption className="sr-only">
-                Last {rows.length} stored trading sessions for All NSE Equities: net advances
+                Last {rows.length} stored trading sessions for {label}: net advances
                 (advances minus declines), share of stocks above the 50-DMA and 200-DMA, and net
                 52-week highs minus lows. The latest session is compared with the session five
                 stored sessions earlier.

@@ -417,7 +417,7 @@ export default function InstrumentGrid({ active, history, meta }) {
       <SectionHeading
         id="tape-title"
         title="Today’s tape"
-        description="How widely All NSE Equities moved, and how much of the market sits above its medium- and long-term averages. The comparison window sets the change shown on every card."
+        description={`How widely ${active.label} moved, and how much of the market sits above its medium- and long-term averages. The comparison window sets the change shown on every card.`}
       />
 
       <div className="mt-5 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6">

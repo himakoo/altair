@@ -196,20 +196,29 @@ def constituents_url(file_key: str) -> str:
     return f"{BASE_URL}/content/indices/ind_{file_key}list.csv"
 
 
-def fetch_equity_list() -> list[tuple[str, str]]:
-    """Return [(symbol, company_name)] from NSE's official equity master file."""
+def fetch_equity_list() -> list[tuple[str, str, str, str]]:
+    """Return [(symbol, company_name, isin, series)] from NSE's equity master.
+
+    The master lists every NSE-listed equity symbol (EQ plus trade-to-trade
+    BE/BZ series) with its ISIN. ETFs and other non-company lines that appear
+    in the daily Bhavcopy under series EQ are not in this file.
+    """
     raw = http_get("https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv", retries=4)
     text = raw.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
-    rows: list[tuple[str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
     seen: set[str] = set()
     for row in reader:
-        symbol = (row.get("SYMBOL") or "").strip().upper()
+        # NSE's header names carry leading spaces for most columns.
+        clean = {str(key).strip(): value for key, value in row.items() if key is not None}
+        symbol = (clean.get("SYMBOL") or "").strip().upper()
         if not symbol or symbol in seen:
             continue
         seen.add(symbol)
-        company = (row.get("NAME OF COMPANY") or symbol).strip()
-        rows.append((symbol, company))
+        company = (clean.get("NAME OF COMPANY") or symbol).strip()
+        isin = (clean.get("ISIN NUMBER") or "").strip().upper()
+        series = (clean.get("SERIES") or "").strip().upper()
+        rows.append((symbol, company, isin, series))
     if len(rows) < 100:
         raise DownloadError("Equity master list looks empty")
     return rows

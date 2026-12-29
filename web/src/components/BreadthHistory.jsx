@@ -295,7 +295,7 @@ function DataTable({ columns, rows }) {
 
 /* --------------------------------- Charts --------------------------------- */
 
-export default function BreadthHistory({ history }) {
+export default function BreadthHistory({ history, label = 'All NSE Equities' }) {
   const [timeframe, setTimeframe] = useState('6M')
   const sessions = TIMEFRAMES.find((t) => t.key === timeframe)?.sessions ?? 126
 
@@ -370,7 +370,7 @@ export default function BreadthHistory({ history }) {
   const windowEnd = rows[rows.length - 1]?.date
 
   /* Text alternatives (also used as chart aria labels) */
-  const participationSummary = `Line chart of the share of eligible All NSE Equities stocks above their 50-day and 200-day moving averages over the last ${n} sessions, from ${fmtDate(windowStart)} to ${fmtDate(windowEnd)}. ${takeaways.participation}`
+  const participationSummary = `Line chart of the share of eligible ${label} stocks above their 50-day and 200-day moving averages over the last ${n} sessions, from ${fmtDate(windowStart)} to ${fmtDate(windowEnd)}. ${takeaways.participation}`
   const pressureSummary = `Diverging bar chart of daily net advances, advances minus declines, over the last ${n} sessions. ${takeaways.pressure}`
   const adLineSummary = `Area chart of the cumulative advance–decline line, starting at zero at the beginning of the ${n}-session window. ${takeaways.adLine}`
   const highsLowsSummary = `Mirrored bar chart of 52-week highs and 52-week lows with a line for net highs minus lows, over the last ${n} sessions. ${takeaways.highsLows}`
@@ -380,7 +380,7 @@ export default function BreadthHistory({ history }) {
       <SectionHeading
         id="internals-title"
         title="Market internals"
-        description="Four views of the same All NSE Equities tape. Change the window once and every panel follows."
+        description={`Four views of the same ${label} tape. Change the window once and every panel follows.`}
         aside={
           <div className="flex flex-col gap-2">
             <span

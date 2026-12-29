@@ -9,7 +9,7 @@ function StateBrand() {
         <span className="sr-only">ALTAIR</span>
       </span>
       <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-subtle">
-        All NSE Equities
+        NSE + BSE Equities
       </span>
     </header>
   )

@@ -19,6 +19,11 @@ const SOURCES = [
     href: 'https://www.nseindia.com/market-data/live-equity-market',
     note: 'Current membership and official industry tags for tracked indices and stocks',
   },
+  {
+    label: 'BSE Bhavcopy (UDiFF)',
+    href: 'https://www.bseindia.com/markets/marketinfo/bhavcopy',
+    note: 'Mainboard closes for BSE-only companies in All India Equities',
+  },
 ]
 
 export default function Footer({ meta, onLearnClick }) {
@@ -36,10 +41,11 @@ export default function Footer({ meta, onLearnClick }) {
               <span className="sr-only">ALTAIR</span>
             </p>
             <p className="mt-3 max-w-[44ch] text-[12.5px] leading-relaxed text-on-strong-muted">
-              A personal end-of-day dashboard for NSE market breadth and a top-gainers screener —
-              advances and declines, moving-average participation, week-over-week breadth,
-              52-week extremes, sector strength and 1-week plus 1, 3 and 6-month stock returns,
-              computed from official NSE files. It updates itself after each weekday close.
+              A personal end-of-day dashboard for NSE and BSE market breadth and a top-gainers
+              screener — advances and declines, moving-average participation, week-over-week
+              breadth, 52-week extremes, sector strength and 1-week plus 1, 3 and 6-month stock
+              returns, computed from official NSE and BSE files. It updates itself after each
+              weekday close.
             </p>
           </div>
           <div className="shrink-0 text-on-strong">
@@ -82,9 +88,13 @@ export default function Footer({ meta, onLearnClick }) {
             </h2>
             <ul className="mt-3.5 space-y-2.5 text-[11.5px] leading-[1.65] text-on-strong-muted">
               <li>
-                <span className="font-semibold text-on-strong">All NSE Equities only.</span> Breadth
-                covers every stock in the NSE EQ series, one line per symbol. NIFTY 50 and NIFTY 500
-                appear as benchmarks for context, not as universes.
+                <span className="font-semibold text-on-strong">Two breadth universes.</span> All
+                India Equities combines every NSE EQ-series company with BSE mainboard
+                regular-settlement companies not listed on NSE, one company per ISIN; dual-listed
+                companies use NSE prices and BSE-only companies use BSE prices. All NSE Equities
+                covers every line in the NSE EQ series, including ETFs and funds. SME platforms,
+                trade-to-trade scrips and fund/trust lines are outside All India Equities. NIFTY 50
+                and NIFTY 500 are benchmarks for context, not universes.
               </li>
               <li>
                 <span className="font-semibold text-on-strong">Current membership.</span> Sector
@@ -118,8 +128,8 @@ export default function Footer({ meta, onLearnClick }) {
               Altair is for personal information and educational purposes only. It is not
               investment advice, research, or a recommendation to buy or sell any security. Market
               data is believed to be accurate but is provided “as is”, may be revised or delayed by
-              NSE, and past breadth readings do not guarantee future returns. Verify independently
-              before acting. Not affiliated with or endorsed by NSE.
+              NSE or BSE, and past breadth readings do not guarantee future returns. Verify
+              independently before acting. Not affiliated with or endorsed by NSE or BSE Ltd.
             </p>
           </div>
         </div>
@@ -145,7 +155,7 @@ export default function Footer({ meta, onLearnClick }) {
             <span className="hidden text-white/25 lg:inline" aria-hidden="true">
               ·
             </span>
-            <span>Source data © National Stock Exchange of India Ltd. · End-of-day only</span>
+            <span>Source data © National Stock Exchange of India Ltd. and BSE Ltd. · End-of-day only</span>
           </span>
         </div>
       </div>

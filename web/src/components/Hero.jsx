@@ -35,10 +35,73 @@ function Benchmark({ label, data }) {
   )
 }
 
-export default function Hero({ active, benchmark, meta }) {
+const UNIVERSE_OPTIONS = [
+  {
+    key: 'india',
+    short: 'All India',
+    label: 'All India Equities',
+    hint: 'NSE and BSE mainboard companies, one per ISIN',
+  },
+  {
+    key: 'all',
+    short: 'All NSE',
+    label: 'All NSE Equities',
+    hint: 'Every NSE EQ-series line, including ETFs and funds',
+  },
+]
+
+function UniverseSwitch({ universe, universes, onChange }) {
+  const available = UNIVERSE_OPTIONS.filter((option) => universes?.[option.key])
+  if (available.length < 2) return null
+  return (
+    <div className="hero-rise mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:mb-6">
+      <span
+        id="universe-label"
+        className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-hero-muted"
+      >
+        Universe
+      </span>
+      <div
+        role="group"
+        aria-labelledby="universe-label"
+        className="inline-flex rounded-full border border-white/20 bg-white/[0.07] p-1"
+      >
+        {available.map((option) => {
+          const selected = universe === option.key
+          const count = universes[option.key]?.count
+          return (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onChange(option.key)}
+              title={`${option.label} — ${fmtInt(count)} stocks · ${option.hint}`}
+              className={`press inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full px-3 text-[12px] font-semibold leading-none sm:h-9 sm:px-3.5 ${
+                selected
+                  ? 'bg-white text-[#0b1020] shadow-sm'
+                  : 'text-hero-muted hover:text-white'
+              }`}
+            >
+              <span className="sm:hidden">{option.short}</span>
+              <span className="hidden sm:inline">{option.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export default function Hero({ active, universes, universe, onUniverseChange, benchmark, meta }) {
   const verdict = getVerdict(active)
   const c = active.current
   const asOf = meta?.asOf
+  const tapeLabel =
+    active.label === 'All India Equities'
+      ? 'All India equities'
+      : active.label === 'All NSE Equities'
+        ? 'All NSE equities'
+        : active.label
 
   return (
     <section
@@ -59,6 +122,11 @@ export default function Hero({ active, benchmark, meta }) {
         <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:gap-y-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(360px,0.88fr)] lg:grid-rows-[auto_auto_auto] lg:gap-x-12 xl:gap-x-16">
           {/* Verdict */}
           <div className="order-1 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
+            <UniverseSwitch
+              universe={universe}
+              universes={universes}
+              onChange={onUniverseChange}
+            />
             <span className="hero-rise inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[12px] font-semibold leading-none text-white">
               <span className={`h-2 w-2 rounded-full ${heroDot(verdict.tone)}`} aria-hidden="true" />
               {verdict.label}
@@ -119,7 +187,7 @@ export default function Hero({ active, benchmark, meta }) {
           >
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium leading-none text-hero-muted">
-                <span>All NSE equities</span>
+                <span>{tapeLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>{fmtInt(active.count)} stocks</span>
                 <span aria-hidden="true">·</span>

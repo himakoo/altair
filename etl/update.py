@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Update the local NSE database and regenerate the dashboard JSON.
+"""Update the local NSE + BSE database and regenerate the dashboard JSON.
 
 Typical use (what the GitHub Action runs every weekday evening):
 
     python etl/update.py
 
-On the first run it backfills daily Bhavcopy files from NSE's archives (up to
-three years, limited by the UDiFF format's 8 July 2024 start), stores them as
-gzip-compressed per-day blobs in data/market.db, then computes the breadth
-payload. Later runs only fetch missing sessions, so a normal daily update
-downloads one Bhavcopy file plus one index-close file.
+On the first run it backfills daily NSE Bhavcopy files (and BSE Bhavcopy files
+for companies not listed on NSE) from the exchanges' archives, limited by the
+UDiFF format's 8 July 2024 start, stores them as gzip-compressed per-day blobs
+in data/market.db, then computes the breadth payloads. Later runs only fetch
+missing sessions, so a normal daily update downloads the latest NSE Bhavcopy +
+index-close files and a handful of recent BSE files.
 
 Options:
-    --skip-download     recompute data.json from the existing database only
+    --skip-download     recompute data.json/screener.json from the database only
     --force-backfill    re-attempt every session in the backfill window
     --workers N         parallel downloads (default 5)
 """
@@ -29,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import bse
 import compute
 import nse
 from definitions import INDUSTRY_FILES, OTHER_INDUSTRY, SECTORS, UDIFF_START_DATE, UNIVERSES
@@ -45,6 +47,7 @@ BACKFILL_CALENDAR_DAYS = 1095       # ~3 years; enough for 1Y charts of 200-DMA 
 INDEX_CLOSE_LOOKBACK_DAYS = 560     # index closes only needed for recent chart tooltips
 INDEX_CLOSE_RETRY_DAYS = 21         # re-check missing index closes for the last 3 weeks
 MIN_DATES_FOR_INCREMENTAL = 400     # fewer stored sessions than this -> run a full backfill
+MIN_BSE_DATES_FOR_INCREMENTAL = 400 # same threshold for the BSE-only history
 RECENT_MISSING_WARN_DAYS = 10       # mention missing files for very recent weekdays
 
 # Each trading day is stored as one gzip blob. Keeping the database as a single
@@ -74,6 +77,16 @@ CREATE TABLE IF NOT EXISTS securities (
     company  TEXT,
     industry TEXT
 );
+CREATE TABLE IF NOT EXISTS equity_master (
+    symbol  TEXT PRIMARY KEY,
+    isin    TEXT,
+    company TEXT,
+    series  TEXT
+);
+CREATE TABLE IF NOT EXISTS bse_prices (
+    date TEXT PRIMARY KEY,
+    data BLOB NOT NULL
+);
 """
 
 
@@ -85,8 +98,8 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     # Only write the header when needed: an unconditional PRAGMA user_version
     # bumps SQLite's change counter every run and would dirty the git file.
-    if conn.execute("PRAGMA user_version").fetchone()[0] != 3:
-        conn.execute("PRAGMA user_version = 3")
+    if conn.execute("PRAGMA user_version").fetchone()[0] != 4:
+        conn.execute("PRAGMA user_version = 4")
     return conn
 
 
@@ -101,6 +114,17 @@ def encode_prices(rows: list[tuple]) -> bytes:
         for symbol, series, close, prevclose, high, low in rows
     )
     return gzip.compress(text.encode("utf-8"), compresslevel=6)
+
+
+def encode_bse_prices(rows: list[tuple]) -> bytes:
+    """rows: (isin, close, prevclose, high, low) -> gzipped text."""
+    text = "\n".join(
+        f"{isin},{close:.4f},{prevclose:.4f},{high:.4f},{low:.4f}"
+        for isin, close, prevclose, high, low in rows
+    )
+    # mtime=0 keeps the gzip header deterministic so a re-checked, unchanged
+    # session produces the same blob and does not dirty the database.
+    return gzip.compress(text.encode("utf-8"), compresslevel=6, mtime=0)
 
 
 def encode_index_closes(closes: dict[str, tuple[float, float | None]]) -> bytes:
@@ -199,8 +223,9 @@ def refresh_securities(
                 company_by_symbol.setdefault(sym, company)
             if industry:
                 industry_by_symbol.setdefault(sym, industry)
-    for sym, company in master:
+    for sym, company, _isin, _series in master:
         company_by_symbol.setdefault(sym, company)
+    _refresh_equity_master(conn, master)
 
     existing = {
         row[0]: (row[1] or "", row[2] or "")
@@ -227,6 +252,52 @@ def refresh_securities(
         conn.execute("ROLLBACK")
         raise
     print(f"[securities] stored {len(rows)} symbols")
+
+
+def _refresh_equity_master(conn: sqlite3.Connection, master: list[tuple]) -> None:
+    """Store NSE symbol -> ISIN/series mapping; leave the old map on failure."""
+    if not master:
+        return
+    wanted = sorted(
+        (sym, isin, company, series) for sym, company, isin, series in master
+    )
+    existing = sorted(
+        (row[0], row[1] or "", row[2] or "", row[3] or "")
+        for row in conn.execute("SELECT symbol, isin, company, series FROM equity_master")
+    )
+    if existing == wanted:
+        return
+    conn.execute("BEGIN")
+    try:
+        conn.execute("DELETE FROM equity_master")
+        conn.executemany(
+            "INSERT INTO equity_master (symbol, isin, company, series) VALUES (?, ?, ?, ?)",
+            wanted,
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    print(f"[securities] stored ISIN map for {len(wanted)} NSE symbols")
+
+
+def _nse_isins(conn: sqlite3.Connection) -> set[str]:
+    return {
+        (row[0] or "").strip().upper()
+        for row in conn.execute("SELECT isin FROM equity_master")
+        if (row[0] or "").strip()
+    }
+
+
+def _stored_bse_isins(conn: sqlite3.Connection, nse_isins: set[str]) -> set[str]:
+    """BSE-only ISINs in the latest non-empty stored BSE session."""
+    for row in conn.execute("SELECT data FROM bse_prices ORDER BY date DESC"):
+        text = gzip.decompress(row[0]).decode("utf-8") if row[0] else ""
+        if not text:
+            continue
+        isins = {line.split(",")[0] for line in text.split("\n") if line}
+        return {isin for isin in isins if isin not in nse_isins}
+    return set()
 
 
 def tracked_index_symbols(conn: sqlite3.Connection) -> frozenset[str]:
@@ -387,6 +458,156 @@ def update_prices(conn: sqlite3.Connection, today: date, args) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# BSE-only bars (All India Equities)
+# ---------------------------------------------------------------------------
+
+def _fetch_bse_day(day: date, target_isins: frozenset[str]) -> dict:
+    """Worker: download one BSE session and keep only target BSE-only ISINs."""
+    result: dict = {"day": day.isoformat()}
+    try:
+        # All groups for this ISIN: the universe is the *current* BSE-only
+        # regular set, so a stock that is regular now keeps its bars even if it
+        # was temporarily in a trade-to-trade group in the past.
+        rows = bse.fetch_bhavcopy(day, regular_only=False)
+    except Exception as exc:  # noqa: BLE001
+        result["error"] = str(exc)
+        return result
+    if rows is None:
+        result["missing"] = True
+        return result
+    result["rows"] = [
+        (isin, close, prev, high, low)
+        for isin, _symbol, _company, _group, close, prev, high, low in rows
+        if isin in target_isins
+    ]
+    return result
+
+
+def update_bse_prices(conn: sqlite3.Connection, today: date, args) -> dict:
+    """Fetch BSE mainboard Bhavcopy files for BSE-only companies.
+
+    Only companies that are not in NSE's equity master are stored, which keeps
+    the extra history compact. Dual-listed companies are represented by their
+    NSE bars in the All India universe.
+    """
+    del today
+    nse_dates = [row[0] for row in conn.execute("SELECT date FROM prices ORDER BY date")]
+    if not nse_dates:
+        print("[bse] no NSE sessions stored yet; skipping BSE import")
+        return {"stored": 0, "totalRows": 0}
+    nse_isins = _nse_isins(conn)
+    if not nse_isins:
+        print("[bse] NSE equity master (ISIN map) unavailable; skipping BSE import")
+        return {"stored": 0, "totalRows": 0}
+
+    # Refresh the current BSE-only universe from the latest available BSE file.
+    target: set[str] | None = None
+    latest_checked: str | None = None
+    for iso in reversed(nse_dates[-8:]):
+        try:
+            rows = bse.fetch_bhavcopy(date.fromisoformat(iso))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[bse] latest-session check {iso} failed ({exc})")
+            rows = None
+        if rows is not None:
+            target = {row[0] for row in rows if row[0] not in nse_isins}
+            latest_checked = iso
+            break
+    if target is None:
+        target = _stored_bse_isins(conn, nse_isins)
+        print(f"[bse] latest Bhavcopy unavailable; using {len(target)} stored BSE-only ISINs")
+    else:
+        print(f"[bse] latest regular-mainboard file {latest_checked}: {len(target)} BSE-only ISINs")
+    if not target:
+        print("[bse] no BSE-only regular companies found; skipping BSE import")
+        return {"stored": 0, "totalRows": 0}
+
+    have = {row[0] for row in conn.execute("SELECT date FROM bse_prices")}
+    latest_stored = max(have) if have else None
+    missing_dates = [iso for iso in nse_dates if iso not in have]
+    if args.force_backfill:
+        plan_dates = nse_dates
+        mode = "full refresh"
+    elif len(have) < MIN_BSE_DATES_FOR_INCREMENTAL:
+        plan_dates = missing_dates
+        mode = "backfill"
+    else:
+        idx = (
+            nse_dates.index(latest_stored)
+            if latest_stored in nse_dates
+            else len(nse_dates) - 1
+        )
+        recent = set(nse_dates[max(0, idx - 2):])
+        plan_dates = sorted(recent | set(missing_dates))
+        mode = "incremental"
+
+    print(f"[bse] {mode}: {len(plan_dates)} Bhavcopy files to check; "
+          f"{len(have)} BSE sessions already stored")
+
+    stored_sessions = 0
+    stored_rows = 0
+    missing_files: list[str] = []
+    errors: list[str] = []
+
+    if plan_dates:
+        target_frozen = frozenset(target)
+        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+            futures = {
+                pool.submit(_fetch_bse_day, date.fromisoformat(iso), target_frozen): iso
+                for iso in plan_dates
+            }
+            done = 0
+            for future in as_completed(futures):
+                done += 1
+                iso = futures[future]
+                try:
+                    result = future.result()
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"{iso}: {exc}")
+                    continue
+                if result.get("error"):
+                    errors.append(f"{iso}: {result['error']}")
+                    continue
+                if result.get("missing"):
+                    missing_files.append(iso)
+                    continue
+                rows = result.get("rows", [])
+                blob = encode_bse_prices(rows)
+                existing = conn.execute(
+                    "SELECT data FROM bse_prices WHERE date = ?", (iso,)
+                ).fetchone()
+                if existing is not None and existing[0] == blob:
+                    if done % 50 == 0 or done == len(plan_dates):
+                        print(f"[bse] checked {done}/{len(plan_dates)} - stored {stored_sessions} sessions")
+                    continue
+                conn.execute(
+                    "INSERT OR REPLACE INTO bse_prices (date, data) VALUES (?, ?)",
+                    (iso, blob),
+                )
+                stored_sessions += 1
+                stored_rows += len(rows)
+                if done % 50 == 0 or done == len(plan_dates):
+                    print(f"[bse] checked {done}/{len(plan_dates)} - stored {stored_sessions} sessions")
+
+    stored = conn.execute("SELECT COUNT(*) FROM bse_prices").fetchone()[0]
+    latest = conn.execute("SELECT MAX(date) FROM bse_prices").fetchone()[0]
+    print(f"[bse] stored {stored_sessions} new sessions ({stored_rows} BSE-only bars); "
+          f"database now holds {stored} BSE sessions (latest {latest})")
+    if missing_files:
+        print(f"[bse] file unavailable for {len(missing_files)} session(s): "
+              + ", ".join(sorted(missing_files)[:8]))
+    if errors:
+        print(f"[bse] {len(errors)} download error(s); first few:")
+        for line in errors[:8]:
+            print("   - " + line)
+    if stored == 0:
+        raise RuntimeError(
+            "No BSE price data available - BSE Bhavcopy files could not be downloaded."
+        )
+    return {"newSessions": stored_sessions, "stored": stored, "latest": latest, "errors": len(errors)}
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
@@ -440,6 +661,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.skip_download:
             refresh_constituents(conn, force=args.force_backfill)
             update_prices(conn, today, args)
+            update_bse_prices(conn, today, args)
 
         payload = write_payload(conn)
         meta = payload["meta"]

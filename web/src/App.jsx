@@ -17,7 +17,19 @@ import WeekInBreadth from './components/WeekInBreadth.jsx'
 const DATA_URL = `${import.meta.env.BASE_URL}data/data.json`
 const SCREENER_URL = `${import.meta.env.BASE_URL}data/screener.json`
 const THEME_KEY = 'altair-theme'
+const UNIVERSE_KEY = 'altair-universe'
+const UNIVERSE_KEYS = ['india', 'all']
 const THEME_COLOR = { light: '#f2f2ee', dark: '#07090e' }
+
+function readInitialUniverse() {
+  try {
+    const saved = window.localStorage.getItem(UNIVERSE_KEY)
+    if (saved === 'india' || saved === 'all') return saved
+  } catch {
+    /* storage blocked — fall back to the default NSE universe */
+  }
+  return 'all'
+}
 
 function prefersDark() {
   return typeof window !== 'undefined' && window.matchMedia
@@ -52,6 +64,7 @@ export default function App() {
   const [screenerError, setScreenerError] = useState(null)
   const screenerRequest = useRef(null)
   const [view, setView] = useState(readInitialView)
+  const [universe, setUniverse] = useState(readInitialUniverse)
   const [pendingAnchor, setPendingAnchor] = useState(null)
   const initialTheme = useRef(null)
   if (initialTheme.current === null) initialTheme.current = readInitialTheme()
@@ -184,6 +197,16 @@ export default function App() {
     setAttempt((value) => value + 1)
   }, [])
 
+  const selectUniverse = useCallback((next) => {
+    if (!UNIVERSE_KEYS.includes(next)) return
+    setUniverse(next)
+    try {
+      window.localStorage.setItem(UNIVERSE_KEY, next)
+    } catch {
+      /* private mode: the choice holds for this visit only */
+    }
+  }, [])
+
   const handleLearnLink = useCallback(
     (event) => {
       if (view !== 'screener') return
@@ -211,8 +234,10 @@ export default function App() {
     return <LoadingState />
   }
 
-  // Altair reports every NSE EQ-series stock only (data.universes.all).
-  const active = data.universes.all
+  // Two breadth universes share the dashboard: All India Equities (NSE + BSE
+  // companies, ISIN-deduplicated) and the original All NSE Equities series.
+  const activeKey = data.universes[universe] ? universe : 'all'
+  const active = data.universes[activeKey]
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -245,13 +270,20 @@ export default function App() {
         ) : (
           <div id="dashboard">
             <span id="screener" hidden />
-            <Hero active={active} benchmark={data.benchmark} meta={data.meta} />
+            <Hero
+              active={active}
+              universes={data.universes}
+              universe={activeKey}
+              onUniverseChange={selectUniverse}
+              benchmark={data.benchmark}
+              meta={data.meta}
+            />
 
             <div className="shell pb-4 sm:pb-6">
               <NiftyChart history={active.history} />
               <InstrumentGrid active={active} history={active.history} meta={data.meta} />
-              <WeekInBreadth history={active.history} meta={data.meta} />
-              <BreadthHistory history={active.history} />
+              <WeekInBreadth history={active.history} meta={data.meta} label={active.label} />
+              <BreadthHistory history={active.history} label={active.label} />
               <SectorStrength
                 sectors={data.sectors}
                 meta={data.meta}
@@ -261,7 +293,7 @@ export default function App() {
                 screenerError={screenerError}
                 loadScreener={loadScreener}
               />
-              <Education meta={data.meta} />
+              <Education meta={data.meta} label={active.label} />
             </div>
           </div>
         )}

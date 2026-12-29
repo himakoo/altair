@@ -1,13 +1,17 @@
 """Compute Indian market-breadth metrics from the local SQLite history.
 
 Inputs (tables in data/market.db):
-  prices(date, symbol, close, prevclose, high, low)
+  prices(date, gzip rows symbol,series,close,prevclose,high,low)
   index_closes(date, name, close, change_pct)
   constituents(universe, symbol, company, industry)
+  securities(symbol, company, industry)
+  equity_master(symbol, isin, company, series)   # NSE EQUITY_L.csv
+  bse_prices(date, gzip rows isin,close,prevclose,high,low)  # BSE-only companies
 
-Output: a single JSON document consumed by the React dashboard
-(web/public/data/data.json). Every number in it is derived from NSE's own
-end-of-day files - there is no mock or random data anywhere.
+Output: data.json (dashboard aggregates for NIFTY 50, NIFTY 500, All NSE
+Equities and All India Equities plus 15 sectors) and screener.json (NSE stocks).
+Every number is derived from official NSE/BSE end-of-day files - there is no
+mock or random data anywhere.
 
 Definitions used
 ----------------
@@ -52,9 +56,9 @@ from bisect import bisect_right
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
 
-from definitions import ALL, NIFTY50, NIFTY500, OTHER_INDUSTRY, SECTORS
+from definitions import ALL, INDIA, NIFTY50, NIFTY500, OTHER_INDUSTRY, SECTORS
 
-HISTORY_DAYS = 300  # trading days kept in the JSON (covers the 1Y selector + buffer)
+HISTORY_DAYS = 253  # trading days kept in the JSON (covers the 1Y selector of 252 + 1)
 SECTOR_HISTORY_DAYS = 22  # sector breadth history kept in the JSON (covers the 1M window + buffer)
 WEEK_SESSIONS = 5  # 1W = latest session vs the session 5 stored sessions earlier
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -63,6 +67,7 @@ UNIVERSE_LABELS = {
     NIFTY50: "NIFTY 50",
     NIFTY500: "NIFTY 500",
     ALL: "All NSE Equities",
+    INDIA: "All India Equities",
 }
 
 
@@ -187,6 +192,58 @@ def build_payloads(conn) -> tuple[dict, dict]:
     except sqlite3.OperationalError:
         pass
 
+    # NSE symbol -> ISIN map from EQUITY_L. Symbols without an entry are
+    # ETFs/funds that NSE reports under series EQ but are not companies.
+    equity_isin: dict[str, str] = {}
+    try:
+        for sym, isin in conn.execute("SELECT symbol, isin FROM equity_master"):
+            if isin:
+                equity_isin[sym] = isin.strip().upper()
+    except sqlite3.OperationalError:
+        pass
+
+    # BSE-only bars: one gzip blob per session with
+    #   isin,close,prevclose,high,low
+    # for companies not present in NSE's equity master.
+    bse_by_isin: dict[str, list[tuple]] = defaultdict(list)
+    bse_latest_isins: set[str] = set()
+    try:
+        for day, blob in conn.execute("SELECT date, data FROM bse_prices ORDER BY date"):
+            gidx = date_index.get(day)
+            if gidx is None or not blob:
+                continue
+            text = gzip.decompress(blob).decode("utf-8")
+            if not text:
+                continue
+            day_isins: set[str] = set()
+            for line in text.split("\n"):
+                if not line:
+                    continue
+                isin, close, prevclose, high, low = line.split(",")
+                bse_by_isin[isin].append(
+                    (gidx, float(close), float(prevclose), float(high), float(low))
+                )
+                day_isins.add(isin)
+            if day_isins:
+                bse_latest_isins = day_isins
+    except sqlite3.OperationalError:
+        pass
+
+    current_nse_eq = {
+        sym
+        for sym, rows in by_symbol.items()
+        if rows and rows[-1][0] == latest_i and rows[-1][1]
+    }
+    if equity_isin:
+        all_india_nse_symbols = {sym for sym in current_nse_eq if sym in equity_isin}
+        nse_listed_isins = set(equity_isin.values())
+        bse_only_isins = bse_latest_isins - nse_listed_isins
+    else:
+        # Legacy database without the NSE ISIN map: degrade gracefully to
+        # NSE EQ symbols plus any stored BSE-only bars.
+        all_india_nse_symbols = set(current_nse_eq)
+        bse_only_isins = set(bse_latest_isins)
+
     symbol_info: dict[str, tuple[str, str]] = {}
     symbol_groups: dict[str, set[str]] = defaultdict(set)
     sector_keys = {s["key"] for s in SECTORS}
@@ -204,7 +261,7 @@ def build_payloads(conn) -> tuple[dict, dict]:
             index_by_date[day][name] = (values[0], values[1])
 
     # ---- accumulators ------------------------------------------------------------
-    group_keys = [NIFTY50, NIFTY500, ALL] + [s["key"] for s in SECTORS]
+    group_keys = [NIFTY50, NIFTY500, ALL, INDIA] + [s["key"] for s in SECTORS]
     metrics = ("adv", "dec", "unch", "total", "highs", "lows", "n50", "above50", "n200", "above200")
     acc: dict[str, dict[str, list[int]]] = {
         key: {metric: [0] * n_dates for metric in metrics} for key in group_keys
@@ -224,7 +281,10 @@ def build_payloads(conn) -> tuple[dict, dict]:
     # ---- per-symbol pass: rolling averages and 52-week extremes ------------------
     for symbol, rows in by_symbol.items():
         member_groups = list(symbol_groups.get(symbol, ()))
-        groups_eq = member_groups + ([ALL] if ALL not in member_groups else [])
+        eq_groups = [ALL]
+        if symbol in all_india_nse_symbols:
+            eq_groups.append(INDIA)
+        groups_eq = member_groups + [key for key in eq_groups if key not in member_groups]
         groups_non_eq = member_groups
 
         # Build bars on a corporate-action-adjusted basis.
@@ -361,6 +421,98 @@ def build_payloads(conn) -> tuple[dict, dict]:
                     "low52": bool(low52),
                 }
 
+    # ---- BSE-only companies: add them to the All India universe ----------------
+    # Dual-listed companies are already counted through their NSE bars above;
+    # bse_only_isins excludes every ISIN present in NSE's equity master.
+    for isin in sorted(bse_only_isins):
+        rows = bse_by_isin.get(isin, [])
+        if not rows:
+            continue
+        bars = []
+        last_raw_close: float | None = None
+        for gidx, close, prevclose, high, low in rows:
+            if last_raw_close and last_raw_close > 0 and prevclose and prevclose > 0:
+                ratio = prevclose / last_raw_close
+                if ratio <= 0.8 or ratio >= 1.25:
+                    for old in bars:
+                        old["close"] *= ratio
+                        old["high"] *= ratio
+                        old["low"] *= ratio
+            if close > prevclose:
+                direction = 1
+            elif close < prevclose:
+                direction = -1
+            else:
+                direction = 0
+            bars.append(
+                {
+                    "idx": gidx,
+                    "close": close,
+                    "high": high,
+                    "low": low,
+                    "direction": direction,
+                }
+            )
+            last_raw_close = close
+
+        sum50 = 0.0
+        sum200 = 0.0
+        max_queue: deque[int] = deque()
+        min_queue: deque[int] = deque()
+        for i, bar in enumerate(bars):
+            close = bar["close"]
+            high = bar["high"]
+            low = bar["low"]
+            sum50 += close
+            if i >= 50:
+                sum50 -= bars[i - 50]["close"]
+            sum200 += close
+            if i >= 200:
+                sum200 -= bars[i - 200]["close"]
+
+            while max_queue and max_queue[0] < i - 252:
+                max_queue.popleft()
+            while min_queue and min_queue[0] < i - 252:
+                min_queue.popleft()
+
+            has50 = i >= 49
+            has200 = i >= 199
+            has52 = i >= 252
+            above50 = has50 and close > sum50 / 50.0
+            above200 = has200 and close > sum200 / 200.0
+            high52 = has52 and high >= bars[max_queue[0]]["high"]
+            low52 = has52 and low <= bars[min_queue[0]]["low"]
+
+            while max_queue and bars[max_queue[-1]]["high"] <= high:
+                max_queue.pop()
+            max_queue.append(i)
+            while min_queue and bars[min_queue[-1]]["low"] >= low:
+                min_queue.pop()
+            min_queue.append(i)
+
+            bucket = acc[INDIA]
+            gidx = bar["idx"]
+            direction = bar["direction"]
+            if direction > 0:
+                bucket["adv"][gidx] += 1
+            elif direction < 0:
+                bucket["dec"][gidx] += 1
+            else:
+                bucket["unch"][gidx] += 1
+            bucket["total"][gidx] += 1
+            if has50:
+                bucket["n50"][gidx] += 1
+                if above50:
+                    bucket["above50"][gidx] += 1
+            if has200:
+                bucket["n200"][gidx] += 1
+                if above200:
+                    bucket["above200"][gidx] += 1
+            if high52:
+                bucket["highs"][gidx] += 1
+            if low52:
+                bucket["lows"][gidx] += 1
+
     # ---- helpers to turn accumulators into rows ----------------------------------
     def series_for(key: str) -> list[dict]:
         bucket = acc[key]
@@ -422,17 +574,24 @@ def build_payloads(conn) -> tuple[dict, dict]:
             "signal": breadth_signal(last["pct50"], last["pct200"]),
         }
 
+        if key == INDIA:
+            configured = len(all_india_nse_symbols) + len(bse_only_isins)
+        elif key == ALL:
+            configured = total
+        else:
+            configured = len(universe_members.get(key, []))
+
         return {
             "label": UNIVERSE_LABELS[key],
             "count": total,
-            "configuredCount": len(universe_members.get(key, [])) if key != ALL else total,
+            "configuredCount": configured,
             "current": current,
             "history": history_all[-HISTORY_DAYS:],
             "lastDate": last["date"],
             "prevDate": prev["date"] if prev else None,
         }
 
-    universes = {key: universe_block(key) for key in (NIFTY50, NIFTY500, ALL)}
+    universes = {key: universe_block(key) for key in (NIFTY50, NIFTY500, ALL, INDIA)}
 
     # ---- sector matrix (latest day) ---------------------------------------------
     def latest_index_close(name: str) -> tuple[str | None, float | None, float | None]:
@@ -618,7 +777,7 @@ def build_payloads(conn) -> tuple[dict, dict]:
         "meta": {
             "asOf": as_of,
             "generatedAt": generated_at,
-            "source": "NSE end-of-day Bhavcopy (UDiFF), NSE index closes, NSE index constituents",
+            "source": "NSE and BSE end-of-day Bhavcopy (UDiFF), NSE index closes, NSE index constituents",
             "priceHistoryStart": dates[0],
             "tradingDaysStored": n_dates,
             "historyDays": HISTORY_DAYS,
@@ -633,6 +792,7 @@ def build_payloads(conn) -> tuple[dict, dict]:
                 "Indicators use at least 50 / 200 / 252 trading sessions of history per stock; counts exclude stocks with shorter history.",
                 "1-week figures compare the latest session with the session 5 stored trading sessions earlier (1D = 1 session, 1W = 5 sessions, 1M = 22 sessions); holidays are skipped by stepping through stored sessions.",
                 "Stock-level lists for every NSE EQ stock live in data/screener.json; data.json keeps universe and sector-index aggregates.",
+                "All India Equities combines every NSE EQ-series company with BSE mainboard regular-settlement companies not listed on NSE, deduplicated by ISIN; BSE-only companies use BSE closes, and SME, trade-to-trade and fund/trust lines are excluded.",
             ],
         },
         "benchmark": {

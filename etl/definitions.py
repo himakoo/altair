@@ -8,6 +8,13 @@ UDIFF_START_DATE = "2024-07-08"
 NIFTY50 = "nifty50"
 NIFTY500 = "nifty500"
 ALL = "all"
+INDIA = "india"
+
+# BSE mainboard groups in normal rolling settlement. T / XT / Z / P / R etc.
+# trade on a trade-to-trade basis; M / MT / MS / TS are the SME platform; E / F /
+# G / IF are funds, debt and trusts. Only A, B and X are regular mainboard
+# equity companies (X is BSE-only but still normal rolling settlement).
+BSE_REGULAR_GROUPS = frozenset({"A", "B", "X"})
 
 # Market-cap based universes downloaded from NSE index constituent files.
 UNIVERSES = [

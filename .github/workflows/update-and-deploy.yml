@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    # The workflow commits the two data files back to main; ignoring them here
-    # prevents that commit from triggering an endless loop of runs.
+    # The workflow commits the database and generated payloads back to main;
+    # ignoring them here prevents that commit from triggering an endless loop.
     paths-ignore:
       - "data/market.db"
       - "web/public/data/data.json"
@@ -45,7 +45,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch latest NSE end-of-day data
+      - name: Fetch latest NSE + BSE end-of-day data
         run: python etl/update.py
 
       - name: Commit refreshed database and dashboard data
