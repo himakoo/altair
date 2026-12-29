@@ -523,7 +523,6 @@ def update_bse_prices(conn: sqlite3.Connection, today: date, args) -> dict:
         return {"stored": 0, "totalRows": 0}
 
     have = {row[0] for row in conn.execute("SELECT date FROM bse_prices")}
-    latest_stored = max(have) if have else None
     missing_dates = [iso for iso in nse_dates if iso not in have]
     if args.force_backfill:
         plan_dates = nse_dates
@@ -532,13 +531,11 @@ def update_bse_prices(conn: sqlite3.Connection, today: date, args) -> dict:
         plan_dates = missing_dates
         mode = "backfill"
     else:
-        idx = (
-            nse_dates.index(latest_stored)
-            if latest_stored in nse_dates
-            else len(nse_dates) - 1
-        )
-        recent = set(nse_dates[max(0, idx - 2):])
-        plan_dates = sorted(recent | set(missing_dates))
+        # Only fetch sessions that have no stored blob. A missing BSE file
+        # stays missing and is retried on the next run; stored sessions are
+        # not re-encoded (cross-platform zlib bytes can differ even when the
+        # data is identical, which would dirty the database needlessly).
+        plan_dates = missing_dates
         mode = "incremental"
 
     print(f"[bse] {mode}: {len(plan_dates)} Bhavcopy files to check; "
